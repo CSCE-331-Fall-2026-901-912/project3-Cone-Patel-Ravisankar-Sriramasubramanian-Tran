@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { SHOP_NAME, CATEGORIES, getMenu, addMenuItem, updateMenuItem, deleteMenuItem, MENU_KEYS } from "../data/menu.js";
+import { SHOP_NAME } from "../data/menu.js";
+import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
 import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, INVENTORY_KEYS, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
@@ -700,224 +701,225 @@ function Orders() {
 
 /* ---------------- Menu ---------------- */
 
-// The database menu is read-only until menu write endpoints are implemented.
-// Keep the existing browser-local editor available, but clearly separate it
-// so that a local change cannot be mistaken for a PostgreSQL update.
-function MenuTab() {
-  const [view, setView] = useState("database");
+const MAX_MENU_PRICE = 999.99; // menu.price is NUMERIC(5,2)
+const EMPTY_MENU_FORM = { name: "", category: "", price: "", available: true };
 
-  return (
-    <>
-      <div className="order-filters" role="group" aria-label="Menu data source">
-        <button
-          type="button"
-          className={`btn ${view === "database" ? "btn-primary" : ""}`}
-          onClick={() => setView("database")}
-          aria-pressed={view === "database"}
-        >
-          Database menu
-        </button>
-        <button
-          type="button"
-          className={`btn ${view === "local" ? "btn-primary" : ""}`}
-          onClick={() => setView("local")}
-          aria-pressed={view === "local"}
-        >
-          Local menu editor
-        </button>
-      </div>
-      {view === "database" ? <DatabaseMenuTab /> : <LocalMenuTab />}
-    </>
-  );
+function validPrice(value) {
+  const price = Number(value);
+  return String(value).trim() !== "" && Number.isFinite(price) && price > 0 && price <= MAX_MENU_PRICE;
 }
 
-function DatabaseMenuTab() {
+// Drinks saved in the PostgreSQL menu table. The kiosk and cashier show only
+// available drinks and pick up changes the next time they load the menu.
+function MenuTab() {
   const [menu, setMenu] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
-  const [reload, setReload] = useState(0);
+  const [showing, setShowing] = useState("all");
+  const [form, setForm] = useState(EMPTY_MENU_FORM);
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState(null); // { type: "success" | "error", text }
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(EMPTY_MENU_FORM);
+  const [savingId, setSavingId] = useState(null);
+  const [removing, setRemoving] = useState(null); // drink waiting for confirmation
+  const [removeBusy, setRemoveBusy] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    try {
+      setMenu(await fetchManagerMenu());
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    const controller = new AbortController();
-    async function loadDatabaseMenu() {
-      setLoading(true);
-      setError("");
-      try {
-        // Same API host and response format used by CustomerKiosk.jsx.
-        const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:3001";
-        const response = await fetch(`${apiUrl}/api/menu`, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Menu request failed (${response.status})`);
-        const data = await response.json();
-        if (!Array.isArray(data.items)) throw new Error("Unexpected menu response");
-        const items = data.items.map((item) => ({
-          id: item.menu_id,
-          name: String(item.item_name ?? ""),
-          category: String(item.category ?? ""),
-          price: Number(item.price),
-          active: item.availability === true || item.availability === 1 || item.availability === "true",
-        }));
-        if (!controller.signal.aborted) setMenu(items);
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          console.error("Unable to load database menu:", err);
-          setError("Unable to load menu from PostgreSQL. Make sure the backend is running and connected to the database.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
+    load();
+  }, []);
+
+  // Escape closes the remove confirmation.
+  useEffect(() => {
+    if (!removing) return undefined;
+    const onKey = (e) => e.key === "Escape" && !removeBusy && setRemoving(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [removing, removeBusy]);
+
+  function show(type, text) {
+    setMessage({ type, text });
+    window.setTimeout(() => setMessage((current) => (current?.text === text ? null : current)), 6000);
+  }
+
+  function replace(updated) {
+    setMenu((list) => list.map((d) => (d.id === updated.id ? updated : d)));
+  }
+
+  const categories = [...new Set(menu.map((d) => d.category))].sort();
+
+  async function add(e) {
+    e.preventDefault();
+    if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
+    setAdding(true);
+    try {
+      const item = await createMenuItem({
+        name: form.name,
+        category: form.category,
+        price: Number(form.price),
+        available: form.available,
+      });
+      setMenu((list) => [...list, item]);
+      setForm({ ...EMPTY_MENU_FORM, category: form.category });
+      show(
+        "success",
+        item.available
+          ? `Added ${item.name}. It's now on the kiosk and cashier menus.`
+          : `Added ${item.name} as unavailable. Turn it on when it's ready to sell.`
+      );
+    } catch (error) {
+      show("error", error.message);
+    } finally {
+      setAdding(false);
     }
-    loadDatabaseMenu();
-    return () => controller.abort();
-  }, [reload]);
+  }
 
-  const term = search.trim().toLowerCase();
-  const filteredMenu = menu.filter((item) =>
-    item.name.toLowerCase().includes(term) || item.category.toLowerCase().includes(term)
-  );
-
-  return (
-    <section aria-label="PostgreSQL menu">
-      <h2>Database menu</h2>
-      <p className="muted">
-        These drinks are loaded from GET /api/menu. Viewing is database-backed;
-        adding, editing and deleting in PostgreSQL will need separate write endpoints.
-        The Local menu editor does not save changes to PostgreSQL.
-      </p>
-      <div className="order-filters">
-        <label>
-          Search database menu
-          <input
-            type="search"
-            placeholder="Search by drink or category"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        <button type="button" className="btn" onClick={() => setReload((n) => n + 1)}>
-          Refresh menu
-        </button>
-      </div>
-      {loading ? (
-        <p role="status" className="muted">Loading menu from PostgreSQL…</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : (
-        <>
-          <p role="status" className="muted">
-            Showing {filteredMenu.length} of {menu.length} database drinks
-          </p>
-          {filteredMenu.length === 0 ? (
-            <p className="muted">{menu.length ? "No drinks match your search." : "No drinks in the database menu."}</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead><tr><th>Drink</th><th>Category</th><th className="num">Price ($)</th><th>On menu</th></tr></thead>
-                <tbody>
-                  {filteredMenu.map((drink) => (
-                    <tr key={drink.id} className={drink.active ? "" : "row-off"}>
-                      <td>{drink.name}</td>
-                      <td>{drink.category}</td>
-                      <td className="num">{Number.isFinite(drink.price) ? money(drink.price) : "—"}</td>
-                      <td>{drink.active ? "Yes" : "No"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function LocalMenuTab() {
-  const menu = useLive(getMenu, MENU_KEYS);
-  const [form, setForm] = useState({ name: "", category: "Seasonal", price: "" });
-
-  const [search, setSearch] = useState("");
-
-  const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({
-    name: "",
-    category: "Milk Tea",
-    price: "",
-  });
+  async function update(drink, changes, successText) {
+    setSavingId(drink.id);
+    try {
+      const updated = await saveMenuItem(drink.id, changes);
+      replace(updated);
+      show("success", successText(updated));
+      return true;
+    } catch (error) {
+      show("error", error.message);
+      // Reload so the table shows what is actually saved.
+      load();
+      return false;
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   function startEditing(drink) {
     setEditingId(drink.id);
-    setEditForm({
-      name: drink.name,
-      category: drink.category,
-      price: String(drink.price),
-    });
+    setEditForm({ name: drink.name, category: drink.category, price: drink.price.toFixed(2) });
   }
 
-  function saveEdit() {
-    const name = editForm.name.trim();
-    const price = Number(editForm.price);
-
-    if (!name || !Number.isFinite(price) || price <= 0) return;
-
-    updateMenuItem(editingId, {
-      name,
-      category: editForm.category,
-      price,
-    });
-
-    setEditingId(null);
-  }
-
-  function handleDelete(drink) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${drink.name}"? This cannot be undone.`
+  async function saveEdit(drink) {
+    const saved = await update(
+      drink,
+      { name: editForm.name, category: editForm.category, price: Number(editForm.price) },
+      (u) => `Saved ${u.name}.`
     );
+    if (saved) setEditingId(null);
+  }
 
-    if (!confirmed) return;
-
-    deleteMenuItem(drink.id);
-
-    if (editingId === drink.id) {
-      setEditingId(null);
+  async function confirmRemove() {
+    const drink = removing;
+    setRemoveBusy(true);
+    try {
+      const result = await removeMenuItem(drink.id);
+      if (result.deleted) {
+        setMenu((list) => list.filter((d) => d.id !== drink.id));
+        show("success", `Deleted ${drink.name} from the menu.`);
+      } else {
+        replace(result.item);
+        show("success", `${drink.name} is now unavailable. Its order history and recipe were kept.`);
+      }
+      if (editingId === drink.id) setEditingId(null);
+      setRemoving(null);
+    } catch (error) {
+      show("error", error.message);
+      setRemoving(null);
+      load();
+    } finally {
+      setRemoveBusy(false);
     }
   }
 
-  const filteredMenu = menu.filter((drink) =>
-    drink.name.toLowerCase().includes(search.trim().toLowerCase()) ||
-    drink.category.toLowerCase().includes(search.trim().toLowerCase())
+  const term = search.trim().toLowerCase();
+  const filteredMenu = menu.filter(
+    (d) =>
+      (showing === "all" || (showing === "available") === d.available) &&
+      (d.name.toLowerCase().includes(term) || d.category.toLowerCase().includes(term))
   );
 
-  function submit(e) {
-    e.preventDefault();
-    const price = parseFloat(form.price);
-    if (!form.name.trim() || !(price > 0)) return;
-    addMenuItem({ name: form.name.trim(), category: form.category, price });
-    setForm({ name: "", category: form.category, price: "" });
+  const editValid = editForm.name.trim() && editForm.category.trim() && validPrice(editForm.price);
+
+  if (loading && menu.length === 0) {
+    return (
+      <p className="muted" role="status">
+        Loading menu…
+      </p>
+    );
+  }
+
+  if (loadError && menu.length === 0) {
+    return (
+      <>
+        <p role="alert">Couldn't load the menu: {loadError}</p>
+        <button type="button" className="btn" onClick={load}>
+          Try again
+        </button>
+      </>
+    );
   }
 
   return (
     <>
-      <form className="inline-form" onSubmit={submit} aria-label="Add menu item">
+      <form className="inline-form" onSubmit={add} aria-label="Add menu item">
         <h2>Add a drink</h2>
         <label>
           Name
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={100} required />
         </label>
         <label>
           Category
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            {CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
+          <input
+            list="menu-categories"
+            value={form.category}
+            placeholder="Choose or type a category"
+            onChange={(e) => setForm({ ...form, category: e.target.value })}
+            maxLength={50}
+            required
+          />
         </label>
         <label>
           Price ($)
-          <input type="number" min="0" step="0.25" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required />
+          <input
+            type="number"
+            min="0.01"
+            max={MAX_MENU_PRICE}
+            step="0.01"
+            value={form.price}
+            onChange={(e) => setForm({ ...form, price: e.target.value })}
+            required
+          />
         </label>
-        <button className="btn btn-primary">Add</button>
+        <label className="toggle menu-form-toggle">
+          <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
+          Available now
+        </label>
+        <button className="btn btn-primary" disabled={adding}>
+          {adding ? "Adding…" : "Add"}
+        </button>
       </form>
+      <datalist id="menu-categories">
+        {categories.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+
+      {message && (
+        <p className={message.type === "error" ? "menu-error" : "menu-success"} role={message.type === "error" ? "alert" : "status"}>
+          {message.text}
+        </p>
+      )}
+
       <div className="order-filters">
         <label>
           Search menu
@@ -928,139 +930,189 @@ function LocalMenuTab() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-
-        <button
-          type="button"
-          className="btn"
-          onClick={() => setSearch("")}
-          disabled={!search}
-        >
-          Clear search
+        <label>
+          Show
+          <select value={showing} onChange={(e) => setShowing(e.target.value)}>
+            <option value="all">All drinks</option>
+            <option value="available">Available</option>
+            <option value="unavailable">Unavailable</option>
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={load} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh menu"}
         </button>
       </div>
 
       <p className="muted" role="status">
         Showing {filteredMenu.length} of {menu.length} drinks
       </p>
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Drink</th>
-              <th>Category</th>
-              <th className="num">Price ($)</th>
-              <th>On menu</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredMenu.map((d) => (
-              <tr key={d.id} className={d.active ? "" : "row-off"}>
-                <td>
-                  {editingId === d.id ? (
-                    <input
-                      className="cell-input"
-                      value={editForm.name}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, name: e.target.value })
-                      }
-                      aria-label={`Edit name for ${d.name}`}
-                    />
-                  ) : (
-                    d.name
-                  )}
-                </td>
-                <td>
-                  {editingId === d.id ? (
-                    <select
-                      className="cell-select"
-                      value={editForm.category}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, category: e.target.value })
-                      }
-                    >
-                      {CATEGORIES.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    d.category
-                  )}
-                </td>
-                <td className="num">
-                  {editingId === d.id ? (
-                    <input
-                      className="cell-input"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={editForm.price}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, price: e.target.value })
-                      }
-                      aria-label={`Edit price for ${d.name}`}
-                    />
-                  ) : (
-                    money(d.price)
-                  )}
-                </td>
-                <td>
-                  <label className="toggle">
-                    <input type="checkbox" checked={d.active} onChange={() => updateMenuItem(d.id, { active: !d.active })} />
-                    {d.active ? "Yes" : "No"}
-                  </label>
-                </td>
-                <td>
-                  {editingId === d.id ? (
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="btn btn-small btn-primary"
-                        onClick={saveEdit}
-                        disabled={
-                          !editForm.name.trim() ||
-                          !Number.isFinite(Number(editForm.price)) ||
-                          Number(editForm.price) <= 0
-                        }
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        onClick={() => setEditingId(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        onClick={() => startEditing(d)}
-                      >
-                        Edit
-                      </button>
-
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        onClick={() => handleDelete(d)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </td>
+      {filteredMenu.length === 0 ? (
+        <p className="muted">{menu.length ? "No drinks match your search." : "No drinks on the menu yet."}</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Drink</th>
+                <th>Category</th>
+                <th className="num">Price ($)</th>
+                <th>Available</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {filteredMenu.map((d) => {
+                const editing = editingId === d.id;
+                const saving = savingId === d.id;
+                // A drink with history is already "removed" once it's unavailable.
+                const inUse = d.orderCount > 0 || d.recipeCount > 0;
+                return (
+                  <tr key={d.id} className={d.available ? "" : "row-off"}>
+                    <td>
+                      {editing ? (
+                        <input
+                          className="cell-input menu-cell-text"
+                          value={editForm.name}
+                          maxLength={100}
+                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                          aria-label={`Edit name for ${d.name}`}
+                        />
+                      ) : (
+                        d.name
+                      )}
+                    </td>
+                    <td>
+                      {editing ? (
+                        <input
+                          className="cell-input menu-cell-text"
+                          list="menu-categories"
+                          value={editForm.category}
+                          maxLength={50}
+                          onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                          aria-label={`Edit category for ${d.name}`}
+                        />
+                      ) : (
+                        d.category
+                      )}
+                    </td>
+                    <td className="num">
+                      {editing ? (
+                        <input
+                          className="cell-input"
+                          type="number"
+                          min="0.01"
+                          max={MAX_MENU_PRICE}
+                          step="0.01"
+                          value={editForm.price}
+                          onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                          aria-label={`Edit price for ${d.name}`}
+                        />
+                      ) : (
+                        money(d.price)
+                      )}
+                    </td>
+                    <td>
+                      <label className="toggle">
+                        <input
+                          type="checkbox"
+                          checked={d.available}
+                          disabled={saving}
+                          aria-label={`${d.name} available`}
+                          onChange={() =>
+                            update(d, { available: !d.available }, (u) =>
+                              u.available
+                                ? `${u.name} is back on the kiosk and cashier menus.`
+                                : `${u.name} is now hidden from the kiosk and cashier.`
+                            )
+                          }
+                        />
+                        {d.available ? "Yes" : "No"}
+                      </label>
+                    </td>
+                    <td>
+                      {editing ? (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-small btn-primary"
+                            onClick={() => saveEdit(d)}
+                            disabled={!editValid || saving}
+                          >
+                            {saving ? "Saving…" : "Save"}
+                          </button>
+                          <button type="button" className="btn btn-small" onClick={() => setEditingId(null)} disabled={saving}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="row-actions">
+                          <button type="button" className="btn btn-small" onClick={() => startEditing(d)} disabled={saving}>
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => setRemoving(d)}
+                            disabled={saving || (inUse && !d.available)}
+                            title={inUse && !d.available ? "Already hidden. It's kept for order history." : undefined}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {removing && (
+        <RemoveDrinkDialog
+          drink={removing}
+          busy={removeBusy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={confirmRemove}
+        />
+      )}
     </>
+  );
+}
+
+function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
+  const inUse = drink.orderCount > 0 || drink.recipeCount > 0;
+  const uses = [
+    drink.orderCount > 0 && `${drink.orderCount.toLocaleString()} past order${drink.orderCount === 1 ? "" : "s"}`,
+    drink.recipeCount > 0 && `a recipe with ${drink.recipeCount} ingredient${drink.recipeCount === 1 ? "" : "s"}`,
+  ].filter(Boolean);
+
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="remove-drink-title" onClick={() => !busy && onCancel()}>
+      <div className="dialog menu-dialog" onClick={(e) => e.stopPropagation()}>
+        <h2 id="remove-drink-title">Remove {drink.name}?</h2>
+        {inUse ? (
+          <p>
+            {drink.name} has {uses.join(" and ")}, so it will be marked unavailable instead of deleted. It will be
+            hidden from the kiosk and cashier, and its order history, sales reports and recipe are kept. You can make it
+            available again at any time.
+          </p>
+        ) : (
+          <p>
+            {drink.name} has no orders or recipe, so it will be permanently deleted from the menu. This can't be undone.
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onCancel} disabled={busy} autoFocus>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy}>
+            {busy ? "Removing…" : inUse ? "Mark unavailable" : "Delete drink"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

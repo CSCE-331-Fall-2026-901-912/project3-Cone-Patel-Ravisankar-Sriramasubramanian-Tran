@@ -2166,3 +2166,11 @@ h1, h2, .hub-card-title {
 .assistant-disclaimer { font-size: .68rem; color: #896e61; margin: 0; padding: 0 12px 10px; background: white; }
 .assistant-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 480px) { .assistant-widget { right: 10px; bottom: 10px; } .assistant-panel { height: min(530px, calc(100dvh - 90px)); } }
+
+/* Manager menu tab */
+.row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.data-table .menu-cell-text { width: min(220px, 100%); text-align: left; }
+.inline-form .menu-form-toggle { flex: 0 0 auto; flex-direction: row; align-items: center; min-height: 42px; }
+.menu-dialog { width: min(480px, 100%); }
+.menu-error { margin: 0; padding: 0.7rem 1rem; background: #F9DEDB; color: #A2301F; border-radius: 10px; font-weight: 700; }
+.menu-success { margin: 0; padding: 0.7rem 1rem; background: #E3F1E8; color: #2F6B45; border-radius: 10px; font-weight: 700; }

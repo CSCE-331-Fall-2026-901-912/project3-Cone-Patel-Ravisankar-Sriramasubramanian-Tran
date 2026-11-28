@@ -12,6 +12,7 @@ import posRouter from "./routes/pos.js";
 import imagesRouter from "./routes/images.js";
 import translateRouter from "./routes/translate.js";
 import shiftsRouter from "./routes/shifts.js";
+import menuRouter from "./routes/menu.js";
 
 import assistantRouter from "./routes/assistant.js";
 import weatherRouter from "./routes/weather.js";
@@ -133,6 +134,11 @@ app.use("/api/translate", translateRouter);
 app.use("/api/assistant", assistantRouter);
 app.use("/api/weather", weatherRouter);
 app.use("/api/employees", employeesRouter);
+// Manager menu changes (POST/PATCH/DELETE) must come from the frontend origin.
+app.use("/api/menu", (req, res, next) =>
+  req.method === "GET" ? next() : requireTrustedOrigin(req, res, next)
+);
+app.use("/api/menu", menuRouter);
 app.use("/api/refunds", refundsRouter);
 
 app.get("/", (req, res) => {

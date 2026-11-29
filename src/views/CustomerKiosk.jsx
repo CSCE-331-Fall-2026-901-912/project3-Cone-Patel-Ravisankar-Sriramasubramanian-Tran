@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SHOP_NAME } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import OrderReview from "../components/OrderReview.jsx";
+import PreferenceQuiz from "../components/PreferenceQuiz.jsx";
 import Receipt from "../components/Receipt.jsx";
 import { useCurrentUser } from "../data/auth.js";
 import { WeatherBanner } from "../components/Weather.jsx";
+import { FLAVOR_PREFERENCES } from "../data/drinkRecommendations.js";
 
 const DRINK_IMAGES = {
   "Classic Black Tea": "/images/classic-black-tea.png",
@@ -83,6 +85,9 @@ useEffect(() => {
   const texts = [
     // Header and search
     "Tap a drink to customize it",
+    "Need a little inspiration?",
+    "Answer 4 quick questions to discover your perfect boba match!",
+    "Find Your Perfect Drink",
     "Language:",
     "Search drinks",
     "Search for Taro, Mango, Milk Tea...",
@@ -125,6 +130,33 @@ useEffect(() => {
     "Cancel",
     "Add to Order",
     "sugar",
+
+    // Preference quiz
+    "Your drink recommendations",
+    "Which drink category sounds good?",
+    "How sweet do you like your drink?",
+    "Which named flavor sounds good?",
+    "Which toppings would you like?",
+    "No preference",
+    "No toppings",
+    "Quiz progress",
+    "Question",
+    "of",
+    "Next",
+    "Back",
+    "Exit",
+    "Top recommendations",
+    "Recommendation",
+    "Retake Quiz",
+    "Customize this drink",
+    "Matches your category preference.",
+    "Matches your flavor preference.",
+    "Available menu suggestion; customize it to your taste.",
+    "These suggestions match your category or flavor selections.",
+    "These are available suggestions, not personalized matches.",
+    "There are no available drinks to recommend right now.",
+    "No drinks are currently available for recommendations.",
+    ...FLAVOR_PREFERENCES.map((preference) => preference.label),
 
     // Review Order page
     "Review Your Order",
@@ -321,6 +353,17 @@ useEffect(() => {
   const user = useCurrentUser(); //logged-in customer, if any
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizCustomization, setQuizCustomization] = useState(null);
+  const quizButtonRef = useRef(null);
+  const restoreQuizFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (!quizOpen && restoreQuizFocusRef.current) {
+      quizButtonRef.current?.focus();
+      restoreQuizFocusRef.current = false;
+    }
+  }, [quizOpen]);
 
   const { subtotal, tax, total } = orderTotals(cart);
 
@@ -340,6 +383,34 @@ useEffect(() => {
   function addToCart(item) {
     setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
     setCustomizing(null);
+    setQuizCustomization(null);
+  }
+
+  function openCustomization(drink) {
+    setQuizCustomization(null);
+    setCustomizing(drink);
+  }
+
+  function chooseRecommendation(drink, answers) {
+    setQuizCustomization({
+      initialSugar: answers.sweetness || undefined,
+      initialToppings:
+        Array.isArray(answers.toppings) && answers.toppings.length > 0
+          ? answers.toppings
+          : undefined,
+    });
+    setCustomizing(drink);
+    setQuizOpen(false);
+  }
+
+  function exitQuiz() {
+    restoreQuizFocusRef.current = true;
+    setQuizOpen(false);
+  }
+
+  function cancelCustomization() {
+    setCustomizing(null);
+    setQuizCustomization(null);
   }
 
   function changeQuantity(cartId, quantity) {
@@ -378,6 +449,20 @@ useEffect(() => {
         onConfirm={checkout}
         submitting={submitting}
         submitError={submitError}
+        t={t}
+      />
+    );
+  }
+
+  if (quizOpen) {
+    return (
+      <PreferenceQuiz
+        menu={menu}
+        imageForDrink={(drink) =>
+          DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null
+        }
+        onExit={exitQuiz}
+        onChooseDrink={chooseRecommendation}
         t={t}
       />
     );
@@ -448,6 +533,28 @@ useEffect(() => {
 
       <WeatherBanner t={t} />
 
+      <section className="kiosk-quiz-promo" aria-labelledby="kiosk-quiz-title">
+        <div>
+          <h2 id="kiosk-quiz-title">{t("Need a little inspiration?")}</h2>
+          <p>{t("Answer 4 quick questions to discover your perfect boba match!")}</p>
+        </div>
+        <button
+          ref={quizButtonRef}
+          type="button"
+          className="btn btn-primary"
+          disabled={loading || Boolean(menuError) || menu.length === 0}
+          onClick={() => setQuizOpen(true)}
+        >
+          <span aria-hidden="true">🧋 </span>
+          {t("Find Your Perfect Drink")}
+        </button>
+      </section>
+      {!loading && !menuError && menu.length === 0 && (
+        <p className="muted" role="status">
+          {t("No drinks are currently available for recommendations.")}
+        </p>
+      )}
+
       <div className="kiosk-search">
         <label htmlFor="kiosk-drink-search">{t("Search drinks")}</label>
 
@@ -508,7 +615,7 @@ useEffect(() => {
   <button
     type="button"
     className="drink-card"
-    onClick={() => setCustomizing(drink)}
+    onClick={() => openCustomization(drink)}
   >
     <div className="drink-image-container">
       {imagePath ? (
@@ -588,7 +695,9 @@ useEffect(() => {
   <CustomizeDialog
     drink={customizing}
     onAdd={addToCart}
-    onCancel={() => setCustomizing(null)}
+    onCancel={cancelCustomization}
+    initialSugar={quizCustomization?.initialSugar}
+    initialToppings={quizCustomization?.initialToppings}
     t={t}
   />
 )}

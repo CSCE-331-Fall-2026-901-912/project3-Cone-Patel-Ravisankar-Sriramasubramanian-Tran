@@ -10,11 +10,15 @@ export default function CustomizeDialog({
   onCancel,
   compact = false,
   t = (text) => text,
+  initialSugar = "100%",
+  initialToppings = [],
 }) {
   const [size, setSize] = useState(SIZES[0]);
-  const [sugar, setSugar] = useState("100%");
+  const [sugar, setSugar] = useState(initialSugar);
   const [ice, setIce] = useState("Regular Ice");
-  const [toppings, setToppings] = useState([]);
+  const [toppings, setToppings] = useState(() =>
+    TOPPINGS.filter((topping) => initialToppings.includes(topping.name))
+  );
   const [quantity, setQuantity] = useState(1);
 
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };

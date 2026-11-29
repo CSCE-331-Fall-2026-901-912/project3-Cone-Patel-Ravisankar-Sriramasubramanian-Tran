@@ -121,6 +121,17 @@ useEffect(() => {
   if (confirmation) {
     return (
       <main className="kiosk kiosk-confirm">
+        <div className="kiosk-confetti" aria-hidden="true">
+          {Array.from({ length: 36 }, (_, index) => (
+            <span
+              key={index}
+              style={{
+                "--confetti-left": `${(index * 37) % 100}%`,
+                "--confetti-delay": `${(index % 8) * 0.08}s`,
+              }}
+            />
+          ))}
+        </div>
         <h1>Thank you!</h1>
         <p>Your order number is</p>
         <p className="order-number" aria-live="polite">#{confirmation}</p>

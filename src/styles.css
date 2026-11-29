@@ -1152,6 +1152,60 @@ h1, h2, .hub-card-title {
 .kiosk-confirm {
   background: #FFF8F1;
   text-align: center;
+  isolation: isolate;
+  position: relative;
+}
+
+.kiosk-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.kiosk-confetti span {
+  position: absolute;
+  top: -1rem;
+  left: var(--confetti-left);
+  width: 0.55rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  background: #E7A8A0;
+  animation: kiosk-confetti-fall 2s ease-out var(--confetti-delay) forwards;
+}
+
+.kiosk-confetti span:nth-child(3n) {
+  background: #E8C66A;
+}
+
+.kiosk-confetti span:nth-child(3n + 1) {
+  background: #91B99B;
+}
+
+.kiosk-confirm > :not(.kiosk-confetti) {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes kiosk-confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -1rem, 0) rotate(0deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(1.5rem, calc(100vh + 2rem), 0) rotate(720deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-confetti {
+    display: none;
+  }
 }
 
 .kiosk-confirm h1 {

@@ -384,27 +384,35 @@ useEffect(() => {
   }
 
   if (confirmation) {
-  return (
-    <main className="kiosk kiosk-confirm">
-      <h1>{t("Thank you!")}</h1>
-      <p>{t("Your order number is")}</p>
-
-      <p className="order-number" aria-live="polite">
-        #{confirmation.number}
-      </p>
-
-      <p>{t("We'll call your number when your drinks are ready.")}</p>
-
-      <button
-        className="btn btn-primary btn-lg"
-        onClick={() => setConfirmation(null)}
-      >
-        {t("Start a new order")}
-      </button>
-      {showReceipt && <Receipt order={confirmation} onClose={() => setShowReceipt(false)} />}
-    </main>
-  );
-}
+    return (
+      <main className="kiosk kiosk-confirm">
+        <div className="kiosk-confetti" aria-hidden="true">
+          {Array.from({ length: 36 }, (_, index) => (
+            <span
+              key={index}
+              style={{
+                "--confetti-left": `${(index * 37) % 100}%`,
+                "--confetti-delay": `${(index % 8) * 0.08}s`,
+              }}
+            />
+          ))}
+        </div>
+        <h1>{t("Thank you!")}</h1>
+        <p>{t("Your order number is")}</p>
+        <p className="order-number" aria-live="polite">
+          #{confirmation.number}
+        </p>
+        <p>{t("We'll call your number when your drinks are ready.")}</p>
+        <button
+          className="btn btn-primary btn-lg"
+          onClick={() => setConfirmation(null)}
+        >
+          {t("Start a new order")}
+        </button>
+        {showReceipt && <Receipt order={confirmation} onClose={() => setShowReceipt(false)} />}
+      </main>
+    );
+  }
 
   return (
     <div className="kiosk">

@@ -1,25 +1,62 @@
-import { useState } from "react";
-import { CATEGORIES, getActiveMenu, MENU_KEYS } from "../data/menu.js";
-import { getEmployees, EMPLOYEE_KEYS } from "../data/employees.js";
+import { useEffect, useState } from "react";
+import { fetchMenu, fetchEmployees } from "../data/api.js";
 import { placeOrder, itemPrice, orderTotals, getActiveOrders, ORDER_KEYS } from "../data/orders.js";
 import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
+import Receipt from "../components/Receipt.jsx";
+import ClockInOut from "../components/ClockInOut.jsx";
 
-// Built for speed: every drink on one screen, grouped by category,
-// with the current order always visible on the right.
+//built for speed: every drink on one screen, grouped by category
+//with the current order always visible on the right
 export default function CashierScreen() {
-  const menu = useLive(getActiveMenu, MENU_KEYS);
-  const employees = useLive(getEmployees, EMPLOYEE_KEYS).filter((e) => e.active);
+  const [menu, setMenu] = useState([]);
+  const [menuLoading, setMenuLoading] = useState(true);
+  const [menuError, setMenuError] = useState("");
+
+  //load the live menu from the backend
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchMenu(controller.signal)
+      .then(setMenu)
+      .catch((err) => err.name !== "AbortError" && setMenuError(err.message))
+      .finally(() => setMenuLoading(false));
+    return () => controller.abort();
+  }, []);
+
+  const categories = [...new Set(menu.map((d) => d.category))];
+  const [employees, setEmployees] = useState([]);
+  const [employeeError, setEmployeeError] = useState("");
+
+  //load the real employees from the database for the cashier dropdown.
+  useEffect(() => {
+    fetchEmployees()
+      .then((list) => {
+        setEmployees(list);
+        setEmployeeId((current) => current || list[0]?.id || "");
+      })
+      .catch((err) => setEmployeeError(err.message));
+  }, []);
+
   const openOrders = useLive(getActiveOrders, ORDER_KEYS);
 
-  const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? "");
+  const [employeeId, setEmployeeId] = useState("");
   const [customizing, setCustomizing] = useState(null);
   const [cart, setCart] = useState([]);
-  const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [pendingPayment, setPendingPayment] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState("");
 
   const { subtotal, tax, total } = orderTotals(cart);
   const employee = employees.find((e) => e.id === Number(employeeId));
+  //close the payment confirmation with the Escape key
+  useEffect(() => {
+    if (!pendingPayment) return undefined;
+    const onKey = (e) => e.key === "Escape" && setPendingPayment(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingPayment]);
 
 const query = search.trim().toLowerCase();
 const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(query)) : menu;
@@ -37,11 +74,20 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       .filter((item) => item.quantity > 0));
   }
 
-  function charge(payment) {
-    const order = placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment });
-    setCart([]);
-    setMessage(`Order #${order.number} sent to kitchen · ${payment} · ${money(order.total)}`);
-    setTimeout(() => setMessage(""), 4000);
+  async function charge(payment) {
+    if (submitting || cart.length === 0) return;
+    setPendingPayment(null);
+    setSubmitting(true);
+    setOrderError("");
+    try {
+      const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment });
+      setReceipt({ ...result, items: cart, payment, placedAt: Date.now() });
+      setCart([]);
+    } catch (error) {
+      setOrderError(`Order not submitted: ${error.message}`);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -60,6 +106,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
               ))}
             </select>
           </label>
+          <ClockInOut employee={employee} />
         </div>
       </header>
 
@@ -81,7 +128,9 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           <p className="muted" role="status">
             {query && visibleMenu.length === 0 ? `No drinks match "${search.trim()}".` : ""}
           </p>
-          {CATEGORIES.filter((c) => visibleMenu.some((d) => d.category === c)).map((c) => (
+          {menuLoading && <p className="muted" role="status">Loading menu...</p>}
+          {menuError && <p className="muted" role="alert">{menuError}</p>}
+          {categories.filter((c) => visibleMenu.some((d) => d.category === c)).map((c) => (
             <div key={c} className="cashier-category">
               <h2>{c}</h2>
               <div className="cashier-grid">
@@ -148,21 +197,33 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
             <span>Total</span>
             <span>{money(total)}</span>
           </div>
+          {orderError && <p className="muted" role="alert">{orderError}</p>}
           <div className="pay-buttons">
-            <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={() => charge("Cash")}>
+            <button className="btn btn-primary btn-lg" disabled={cart.length === 0 || submitting} onClick={() => setPendingPayment("Cash")}>
               Cash
             </button>
-            <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={() => charge("Card")}>
+            <button className="btn btn-primary btn-lg" disabled={cart.length === 0 || submitting} onClick={() => setPendingPayment("Card")}>
               Card
             </button>
           </div>
-          <p className="cashier-message" role="status">
-            {message}
-          </p>
         </aside>
       </div>
-
+      {pendingPayment && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <div className="dialog dialog-compact">
+            <h2 id="confirm-title">Confirm {pendingPayment} payment</h2>
+            <p>
+              {cart.reduce((n, i) => n + i.quantity, 0)} item(s) · <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}. Send this order to the kitchen?
+            </p>
+            <div className="dialog-actions">
+              <button className="btn" autoFocus onClick={() => setPendingPayment(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={() => charge(pendingPayment)}>Confirm {pendingPayment}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {customizing && <CustomizeDialog drink={customizing} onAdd={addToCart} onCancel={() => setCustomizing(null)} />}
+      {receipt && <Receipt order={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );
 }

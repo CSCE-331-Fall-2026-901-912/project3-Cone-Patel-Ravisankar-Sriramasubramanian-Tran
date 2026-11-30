@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCompletedOrders, updateStatus, ORDER_KEYS } from "../data/orders.js";
 import { useLive } from "../data/store.js";
+import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import "./KitchenHistory.css";
 
 // History tab for the Kitchen Display: completed orders with timestamps.
@@ -82,10 +83,8 @@ function OrderDetails({ order, onClose }) {
   // Focus the window when it opens and close it with the Escape key.
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useEscapeKey(onClose);
 
   function recall() {
     updateStatus(order.number, "in-progress");

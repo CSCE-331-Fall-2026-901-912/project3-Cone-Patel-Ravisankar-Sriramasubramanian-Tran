@@ -1,16 +1,12 @@
-import { useEffect } from "react";
 import { itemSummary } from "./CustomizeDialog.jsx";
 import { itemPrice, TAX_RATE } from "../data/orders.js";
 import { money } from "../data/store.js";
+import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import "./Receipt.css";
 
 //small popup receipt shown after checkout (kiosk and cashier)
 export default function Receipt({ order, onClose }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">

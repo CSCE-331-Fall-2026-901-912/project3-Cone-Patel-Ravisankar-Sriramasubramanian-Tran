@@ -45,7 +45,15 @@ export default function App() {
         }
       />
 
-      <Route path="/kiosk" element={<CustomerKiosk />} />
+      <Route
+        path="/kiosk"
+        element={
+          <>
+            <CustomerKiosk />
+            <AssistantChat />
+          </>
+        }
+      />
 
       <Route
         path="/kitchen"
@@ -56,7 +64,6 @@ export default function App() {
         }
       />
     </Routes>
-    <AssistantChat />
     </>
   );
 }

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { readFileSync } from "node:fs";
 import { pool } from "../db.js";
 import { requireRole } from "../middleware/authorize.js";
+import { applyRefundToRewards } from "../services/rewards.js";
 
 // SCRUM-41: Manager order cancellation and refund workflow.
 //
@@ -124,6 +125,16 @@ router.post("/", requireRole("manager"), async (req, res) => {
       [id, type, (refundCents / 100).toFixed(2), reason.trim(), req.employee?.employee_id ?? null]
     );
 
+    // If this order line was a signed-in kiosk order, adjust the customer's
+    // points in the same transaction (once per refund).
+    const rewards = await applyRefundToRewards(client, {
+      orderId: id,
+      refundId: inserted.rows[0].refund_id,
+      type,
+      refundCents,
+      paidCents,
+    });
+
     const saved = await client.query(
       `SELECT ${fields}
        FROM order_refund r
@@ -133,7 +144,7 @@ router.post("/", requireRole("manager"), async (req, res) => {
     );
 
     await client.query("COMMIT");
-    res.status(201).json({ refund: toRefund(saved.rows[0]) });
+    res.status(201).json({ refund: toRefund(saved.rows[0]), rewards });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     // 23505 = unique violation: someone refunded this order a moment ago.

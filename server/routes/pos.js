@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
 import { getRefundsForOrders } from './refunds.js';
+import {
+  readRewardsCheckout, beginRewardsCheckout, planCheckout, finishRewardsCheckout, getDiscountsForOrders,
+} from '../services/rewards.js';
 
 // This adapter uses the team's EXISTING menu, orders and sale tables.
 // Database limitations: every cart line becomes its own orders/sale pair;
@@ -48,7 +51,7 @@ function parseToppings(value) {
     .map((name) => ({ name, price: (TOPPING_PRICES.get(name) ?? 0) / 100 }));
 }
 
-function mapOrder(row, refunds = new Map()) {
+function mapOrder(row, refunds = new Map(), discounts = new Map()) {
   const statusInfo = temporaryStatuses.get(Number(row.order_id)) || {};
   const refund = refunds.get(Number(row.order_id)) || null;
   const basePrice = Number(row.price);
@@ -57,8 +60,10 @@ function mapOrder(row, refunds = new Map()) {
   const toppings = parseToppings(row.toppings);
   const qty = Number(row.quantity);
   const subtotal = (basePrice + extra + toppings.reduce((sum, t) => sum + Number(t.price), 0)) * qty;
+  // Customer rewards discount on this line (before tax), if any.
+  const discount = (discounts.get(Number(row.order_id)) || 0) / 100;
   // sale.total_amount is authoritative; old rows may not include calculated tax.
-  const total = row.total_amount == null ? subtotal : Number(row.total_amount);
+  const total = row.total_amount == null ? subtotal - discount : Number(row.total_amount);
   const placedAt = row.sale_time ? new Date(row.sale_time).getTime() : 0;
   return {
     number: Number(row.order_id), source: 'Unknown', employee: row.employee_name || null,
@@ -66,7 +71,7 @@ function mapOrder(row, refunds = new Map()) {
     // A cancelled order leaves the kitchen queue (SCRUM-41).
     status: refund?.type === 'cancellation' ? 'cancelled' : (statusInfo.status || 'new'),
     refund,
-    subtotal, tax: Math.max(0, total - subtotal), total, placedAt,
+    subtotal, discount, tax: Math.max(0, total - (subtotal - discount)), total, placedAt,
     startedAt: statusInfo.startedAt,
     completedAt: statusInfo.completedAt,
     items: [{
@@ -100,12 +105,18 @@ router.get('/', async (_req, res) => {
       query_timeout: 10000,
     });
     // Attach cancellations/refunds. If that lookup fails, still return the orders.
-    const refunds = await getRefundsForOrders(result.rows.map((row) => Number(row.order_id)))
+    const orderIds = result.rows.map((row) => Number(row.order_id));
+    const refunds = await getRefundsForOrders(orderIds)
       .catch((error) => {
         console.error('Refund lookup failed:', error.message);
         return new Map();
       });
-    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds)), limitations: {
+    const discounts = await getDiscountsForOrders(orderIds)
+      .catch((error) => {
+        console.error('Rewards discount lookup failed:', error.message);
+        return new Map();
+      });
+    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts)), limitations: {
       groupedCheckouts: false, persistentKitchenStatus: false,
       sourceAndPaymentStored: false,
     }});
@@ -116,20 +127,37 @@ router.get('/', async (_req, res) => {
 });
 
 router.post('/', requireCashierForCashierOrders, async (req, res) => {
-  const { items, source, payment = 'Card' } = req.body || {};
+  const { items, source, payment = 'Card', rewards } = req.body || {};
   if (!['Cashier', 'Kiosk'].includes(source) || !['Cash', 'Card'].includes(payment) ||
       (source === 'Kiosk' && payment !== 'Card') || !Array.isArray(items) ||
       items.length < 1 || items.length > 100) {
     return res.status(400).json({ error: 'Invalid order details' });
   }
+  // Optional customer rewards (kiosk only): { requestKey, redeemPoints } plus a
+  // rewards bearer token. Without it this is a normal guest order.
+  let rewardsRequest = null;
+  try {
+    if (rewards != null) rewardsRequest = readRewardsCheckout(req, source);
+  } catch (error) {
+    return res.status(error.status || 400).json({ error: error.message, code: error.code });
+  }
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const newOrderIds = [];
-    let subtotalCents = 0;
-    let taxCents = 0;
 
+    let rewardsContext = null;
+    if (rewardsRequest) {
+      rewardsContext = await beginRewardsCheckout(client, rewardsRequest);
+      if (rewardsContext.replay) {
+        // This checkout was already placed: return the original result.
+        await client.query('ROLLBACK');
+        return res.status(200).json(rewardsContext.replay);
+      }
+    }
+
+    // Price every line first so a rewards discount can be shared across them.
+    const lines = [];
     for (const item of items) {
       const menuId = Number(item.drinkId);
       const quantity = Number(item.quantity);
@@ -159,12 +187,27 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       const base = cents(menuResult.rows[0].price);
       const extras = (size === 'Large' ? 75 : 0) +
         names.reduce((sum, name) => sum + TOPPING_PRICES.get(name), 0);
-      const lineSubtotal = (base + extras) * quantity;
-      const lineTax = Math.round(lineSubtotal * TAX_RATE);
-      const lineTotal = lineSubtotal + lineTax;
+      lines.push({ menuId, quantity, size, sugar, ice, names, lineSubtotal: (base + extras) * quantity });
+    }
+
+    // Discount and points are decided here on the server, never by the kiosk.
+    const plan = rewardsContext ? planCheckout(rewardsContext, lines.map((line) => line.lineSubtotal)) : null;
+
+    const newOrderIds = [];
+    let subtotalCents = 0;
+    let discountCents = 0;
+    let taxCents = 0;
+
+    for (const [index, line] of lines.entries()) {
+      const { menuId, quantity, size, sugar, ice, names, lineSubtotal } = line;
+      const lineDiscount = plan ? plan.lines[index].discountCents : 0;
+      // Tax applies after the rewards discount.
+      const lineTax = Math.round((lineSubtotal - lineDiscount) * TAX_RATE);
+      const lineTotal = lineSubtotal - lineDiscount + lineTax;
       // sale.total_amount is NUMERIC(8,2).
       if (lineTotal > 99999999) throw invalid('Order amount exceeds database limit');
       subtotalCents += lineSubtotal;
+      discountCents += lineDiscount;
       taxCents += lineTax;
 
       // employee_id comes from the verified login (set by requireRole), never
@@ -187,18 +230,28 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       newOrderIds.push(id);
     }
 
-    await client.query('COMMIT');
-    const totalCents = subtotalCents + taxCents;
-    res.status(201).json({
+    const totalCents = subtotalCents - discountCents + taxCents;
+    let result = {
       number: newOrderIds[0], orderIds: newOrderIds,
-      subtotal: subtotalCents / 100, tax: taxCents / 100,
+      subtotal: subtotalCents / 100, discount: discountCents / 100, tax: taxCents / 100,
       total: totalCents / 100,
       note: 'Each cart line is saved as a separate database order; payment and source are not stored.',
-    });
+    };
+    if (plan) result = await finishRewardsCheckout(client, rewardsContext, plan, newOrderIds, result);
+
+    await client.query('COMMIT');
+    res.status(201).json(result);
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
-    console.error('Existing-schema checkout failed:', error);
-    res.status(error.status || 500).json({ error: error.status ? error.message : 'Unable to save order' });
+    // 23505: the same rewards checkout was placed at the same moment.
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'This order was already placed', code: 'duplicate_checkout' });
+    }
+    if (!error.status) console.error('Existing-schema checkout failed:', error);
+    res.status(error.status || 500).json({
+      error: error.status ? error.message : 'Unable to save order',
+      ...(typeof error.code === 'string' && error.status ? { code: error.code } : {}),
+    });
   } finally {
     if (client) client.release();
   }

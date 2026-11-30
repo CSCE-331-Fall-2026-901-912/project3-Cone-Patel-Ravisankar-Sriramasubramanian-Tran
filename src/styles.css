@@ -1015,6 +1015,7 @@ h1, h2, .hub-card-title {
   border-left: 2px solid #E9CFC3;
   padding: 1.75rem;
   gap: 1rem;
+  min-width: 0;
 }
 
 .cashier .cashier-order h2 {
@@ -1022,6 +1023,84 @@ h1, h2, .hub-card-title {
   font-size: 1.7rem;
   font-weight: 400;
   color: #98634B;
+}
+
+.cashier .cashier-order .cart-list {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+
+.cashier .cart-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  background: #FFFDF9;
+  border: 1px solid #E9CFC3;
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 #F0D4C9;
+}
+
+.cashier .cart-item-heading,
+.cashier .cart-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cashier .cart-item-name,
+.cashier .cart-item-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cashier .cart-item-price {
+  flex: 0 0 auto;
+  color: #98634B;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cashier .cart-item-details {
+  line-height: 1.4;
+}
+
+.cashier .cart-quantity-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.cashier .cart-quantity-controls .qty-btn {
+  width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+}
+
+.cashier .cart-quantity-controls .qty {
+  min-width: 2ch;
+  font-size: 1rem;
+  color: #58392F;
+}
+
+.cashier .cart-item-remove {
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+
+.cashier .cart-item-remove:hover {
+  text-decoration: underline;
+}
+
+.cashier .cashier-order-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  margin: 0;
+  text-align: center;
 }
 
 .cashier .cart-total {
@@ -1070,6 +1149,11 @@ h1, h2, .hub-card-title {
   .cashier .cashier-order {
     border-left: none;
     border-top: 2px solid #E9CFC3;
+  }
+
+  .cashier .cashier-order .cart-list {
+    flex: 0 1 45vh;
+    max-height: 45vh;
   }
 }
 

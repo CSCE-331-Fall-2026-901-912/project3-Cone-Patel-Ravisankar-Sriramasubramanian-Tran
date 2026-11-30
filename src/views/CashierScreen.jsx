@@ -156,33 +156,30 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           </div>
 
           {cart.length === 0 ? (
-            <p className="muted">Select a drink to start an order.</p>
+            <p className="muted cashier-order-empty">Select a drink to start an order.</p>
           ) : (
             <ul className="cart-list">
               {cart.map((item) => (
                 <li key={item.cartId} className="cart-item">
-                  <div>
-                    <strong>
-                      {item.quantity} × {item.name}
-                    </strong>
-                    <div className="muted small">{itemSummary(item)}</div>
+                  <div className="cart-item-heading">
+                    <strong className="cart-item-name">{item.quantity} × {item.name}</strong>
+                    <span className="cart-item-price">{money(itemPrice(item))}</span>
                   </div>
-                  <div className="cart-item-right">
-                    <span>{money(itemPrice(item))}</span>
-                    <span>
-                      <span className="cart-quantity-controls" aria-label={`Quantity for ${item.name}`}>
-                        <button type="button" className="btn qty-btn" onClick={() => changeQuantity(item.cartId, -1)} aria-label={`Decrease ${item.name} quantity`}>−</button>
-                        <span className="qty" aria-live="polite">{item.quantity}</span>
-                        <button type="button" className="btn qty-btn" onClick={() => changeQuantity(item.cartId, 1)} aria-label={`Increase ${item.name} quantity`}>+</button>
-                      </span>
-                      <button
-                        className="btn-link"
-                        onClick={() => setCart(cart.filter((i) => i.cartId !== item.cartId))}
-                        aria-label={`Remove ${item.name}`}
-                      >
-                        Remove
-                      </button>
-                    </span>
+                  <div className="cart-item-details muted small">{itemSummary(item)}</div>
+                  <div className="cart-item-actions">
+                    <div className="cart-quantity-controls" role="group" aria-label={`Quantity for ${item.name}`}>
+                      <button type="button" className="btn qty-btn" onClick={() => changeQuantity(item.cartId, -1)} aria-label={`Decrease ${item.name} quantity`}>−</button>
+                      <span className="qty" aria-live="polite">{item.quantity}</span>
+                      <button type="button" className="btn qty-btn" onClick={() => changeQuantity(item.cartId, 1)} aria-label={`Increase ${item.name} quantity`}>+</button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-link cart-item-remove"
+                      onClick={() => setCart(cart.filter((i) => i.cartId !== item.cartId))}
+                      aria-label={`Remove ${item.name}`}
+                    >
+                      Remove
+                    </button>
                   </div>
                 </li>
               ))}

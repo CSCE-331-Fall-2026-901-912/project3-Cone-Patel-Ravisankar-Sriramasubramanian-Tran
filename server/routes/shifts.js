@@ -1,9 +1,14 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 
+/**
+ * Employee clock-in/clock-out (`/api/shifts`), backed by employee_shift
+ * (server/sql/employee_shift.sql). An open shift is a row with no clock_out.
+ * None of these routes check the signed-in employee or role.
+ */
 const router = Router();
 
-//GET /api/shifts/employees - real employees for the cashier dropdown
+// GET /api/shifts/employees - real employees for the cashier dropdown
 router.get("/employees", async (req, res) => {
   try {
     const result = await pool.query(
@@ -16,7 +21,7 @@ router.get("/employees", async (req, res) => {
   }
 });
 
-//GET /api/shifts/status/:employeeId - the employee's open shift, or null
+// GET /api/shifts/status/:employeeId - the employee's open shift, or null
 router.get("/status/:employeeId", async (req, res) => {
   try {
     const result = await pool.query(
@@ -30,7 +35,7 @@ router.get("/status/:employeeId", async (req, res) => {
   }
 });
 
-//POST /api/shifts/clock-in {employeeId}
+// POST /api/shifts/clock-in { employeeId } -> 201 { shift }, 409 if already clocked in
 router.post("/clock-in", async (req, res) => {
   const { employeeId } = req.body;
   if (!employeeId) return res.status(400).json({ error: "employeeId is required" });
@@ -52,7 +57,7 @@ router.post("/clock-in", async (req, res) => {
   }
 });
 
-//POST /api/shifts/clock-out {employeeId}
+// POST /api/shifts/clock-out { employeeId } -> { shift }, 404 if not clocked in
 router.post("/clock-out", async (req, res) => {
   const { employeeId } = req.body;
   if (!employeeId) return res.status(400).json({ error: "employeeId is required" });
@@ -70,7 +75,7 @@ router.post("/clock-out", async (req, res) => {
   }
 });
 
-//GET /api/shifts - latest 50 shifts with hours worked (manager report)
+// GET /api/shifts - latest 50 shifts with hours worked (open shifts count up to now)
 router.get("/", async (req, res) => {
   try {
     const result = await pool.query(`

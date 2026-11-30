@@ -6,8 +6,14 @@ import "./Rewards.css";
 // Quick buttons so touch-screen customers type less.
 const EMAIL_DOMAINS = ["@gmail.com", "@tamu.edu", "@yahoo.com", "@outlook.com"];
 
-// Rewards sign-in for the kiosk: email -> 6-digit emailed code -> account.
-// The email address stays in this component only and is gone when it closes.
+/**
+ * Rewards sign-in dialog for the kiosk: email -> 6-digit emailed code -> account.
+ * The email address stays in this component only and is gone when it closes.
+ * @param {object} props
+ * @param {(session: { token: string, expiresAt: number, isNew: boolean, account: object }) => void} props.onSignedIn
+ * @param {() => void} props.onCancel Also used for "Continue as guest".
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ */
 export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text }) {
   const [step, setStep] = useState("email"); // email | code | welcome
   const [email, setEmail] = useState("");

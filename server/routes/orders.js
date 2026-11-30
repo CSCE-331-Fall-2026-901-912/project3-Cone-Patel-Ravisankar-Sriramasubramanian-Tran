@@ -2,9 +2,14 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 
+/**
+ * Read-only feed of recent order lines (`/api/orders`), straight from the
+ * orders/menu/sale tables. The POS screens use /api/pos/orders instead.
+ */
 const router = Router();
 
-// SCRUM-54: Retrieve the latest 20 orders for the kitchen
+// SCRUM-54: GET /api/orders - the latest 20 order lines, newest first, with each
+// line's most recent sale time.
 router.get("/", async (req, res) => {
   try {
     const result = await pool.query({

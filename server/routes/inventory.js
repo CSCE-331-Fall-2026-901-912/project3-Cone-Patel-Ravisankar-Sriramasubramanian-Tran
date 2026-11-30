@@ -2,6 +2,11 @@ import { requireRole } from "../middleware/authorize.js";
 import { Router } from "express";
 import { pool } from "../db.js";
 
+/**
+ * Inventory API (`/api/inventory`), backed by the inventory table.
+ * Reads are open to any employee role; creating and editing need a manager.
+ * Responses use the database column names (item_name, quantity_on_hand, ...).
+ */
 const router = Router();
 
 const fields = `
@@ -18,6 +23,11 @@ function validId(value) {
   return Number.isSafeInteger(id) && id > 0;
 }
 
+/**
+ * A non-negative amount with at most two decimals, given as a number or string.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
 function validQuantity(value) {
   return (
     (typeof value === "number" || typeof value === "string") &&
@@ -29,6 +39,11 @@ function validQuantity(value) {
   );
 }
 
+/**
+ * Checks a create/update body. minimum_quantity is optional (null means "no alert").
+ * @param {object} body Request body with item_name, item_type, quantity_on_hand, unit, minimum_quantity.
+ * @returns {boolean}
+ */
 function validateItem(body) {
   const { item_name, item_type, quantity_on_hand, unit, minimum_quantity } = body;
 
@@ -45,7 +60,7 @@ function validateItem(body) {
   return true;
 }
 
-// GET all inventory items
+// GET /api/inventory -> { items }
 router.get("/", requireRole("manager", "cashier", "kitchen"), async (req, res) => {
   try {
     const result = await pool.query(`
@@ -61,7 +76,7 @@ router.get("/", requireRole("manager", "cashier", "kitchen"), async (req, res) =
   }
 });
 
-// GET low-stock items
+// GET /api/inventory/low-stock -> { items } below their minimum quantity
 router.get("/low-stock", requireRole("manager", "cashier", "kitchen"), async (req, res) => {
   try {
     const result = await pool.query(`
@@ -79,7 +94,7 @@ router.get("/low-stock", requireRole("manager", "cashier", "kitchen"), async (re
   }
 });
 
-// GET one inventory item
+// GET /api/inventory/:id -> { item }, 404 if it doesn't exist
 router.get("/:id", requireRole("manager", "cashier", "kitchen"), async (req, res) => {
   if (!validId(req.params.id)) {
     return res.status(400).json({ error: "Invalid inventory ID" });
@@ -102,7 +117,7 @@ router.get("/:id", requireRole("manager", "cashier", "kitchen"), async (req, res
   }
 });
 
-// POST new inventory item
+// POST /api/inventory (manager) -> 201 { item }
 router.post("/", requireRole("manager"), async (req, res) => {
   if (!validateItem(req.body)) {
     return res.status(400).json({ error: "Invalid inventory item data" });
@@ -132,7 +147,7 @@ router.post("/", requireRole("manager"), async (req, res) => {
   }
 });
 
-// PUT existing inventory item
+// PUT /api/inventory/:id (manager) replaces every field -> { item }
 router.put("/:id", requireRole("manager"), async (req, res) => {
   if (!validId(req.params.id)) {
     return res.status(400).json({ error: "Invalid inventory ID" });

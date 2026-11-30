@@ -60,7 +60,8 @@ app.get("/api/health/database", async (req, res) => {
   }
 });
 
-// GET /api/menu - Retrieve all menu items
+// GET /api/menu - every menu item, including unavailable ones (the kiosk and
+// cashier filter on availability). Public, so it's registered before sessions.
 app.get("/api/menu", async (req, res) => {
   try {
     const result = await pool.query(`
@@ -112,6 +113,12 @@ app.use(
   })
 );
 
+/**
+ * Refuses state-changing requests whose Origin header isn't the frontend
+ * (CLIENT_ORIGIN), as a CSRF guard for cookie- and kiosk-based endpoints.
+ * Requests without an Origin header (e.g. curl) are refused too.
+ * @type {import("express").RequestHandler}
+ */
 function requireTrustedOrigin(req, res, next) {
   const allowedOrigin =
     process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -148,6 +155,7 @@ app.use("/api/rewards", (req, res, next) =>
 );
 app.use("/api/rewards", rewardsRouter);
 
+// GET / - a small status page listing a few endpoints.
 app.get("/", (req, res) => {
   res.send(`
     <!DOCTYPE html>

@@ -1,9 +1,12 @@
-// Tiny shared store so every view sees the same data before the backend exists.
-// Data lives in the browser's localStorage, so open views as tabs in the same
-// browser. When the Express API is ready, the functions in menu.js,
-// orders.js, inventory.js, and employees.js become fetch calls instead.
+// Tiny localStorage store with change notifications, shared by every view.
+// orders.js uses it as a cache of the database orders feed so all screens in
+// this browser update together; inventory.js still keeps its data only here.
 import { useEffect, useState } from "react";
 
+/**
+ * @param {string} key localStorage key.
+ * @param {*} fallback Returned when the key is missing or unreadable.
+ */
 export function load(key, fallback) {
   try {
     const value = localStorage.getItem(key);
@@ -13,13 +16,21 @@ export function load(key, fallback) {
   }
 }
 
+/** Saves JSON and notifies useLive subscribers in this tab and other tabs. */
 export function save(key, value) {
   localStorage.setItem(key, JSON.stringify(value));
   // Tell views in this tab; other tabs get the browser's "storage" event.
   window.dispatchEvent(new CustomEvent("store-changed", { detail: key }));
 }
 
-// Re-run `getter` whenever any of the given storage keys change.
+/**
+ * React state that re-runs `getter` whenever any of the given storage keys
+ * change, in this tab or another one.
+ * @template T
+ * @param {() => T} getter
+ * @param {string[]} keys Keys to watch; read once on mount.
+ * @returns {T}
+ */
 export function useLive(getter, keys) {
   const [value, setValue] = useState(getter);
   useEffect(() => {
@@ -37,4 +48,5 @@ export function useLive(getter, keys) {
   return value;
 }
 
+/** Formats dollars, e.g. 5.5 -> "$5.50". */
 export const money = (n) => `$${n.toFixed(2)}`;

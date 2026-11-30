@@ -1,6 +1,10 @@
-// Small in-memory sliding-window rate limiter (no extra dependency).
-// Limits reset when the server restarts and are per server instance.
+/**
+ * Small in-memory sliding-window rate limiter (no extra dependency). Limits
+ * reset when the server restarts and are per server instance. Check with
+ * wait(), then record() the hit only if it's allowed.
+ */
 export class RateLimiter {
+  /** @param {{ now?: () => number }} [options] Clock override for tests. */
   constructor({ now = () => Date.now() } = {}) {
     this.now = now;
     this.hits = new Map();
@@ -13,7 +17,12 @@ export class RateLimiter {
     return (this.hits.get(key) || []).filter((time) => time > since);
   }
 
-  // Seconds to wait before another hit is allowed (0 = allowed now).
+  /**
+   * @param {string} key
+   * @param {number} limit Hits allowed per window.
+   * @param {number} windowMs
+   * @returns {number} Seconds to wait before another hit is allowed (0 = allowed now).
+   */
   wait(key, limit, windowMs) {
     const list = this.recent(key, windowMs);
     if (list.length < limit) return 0;

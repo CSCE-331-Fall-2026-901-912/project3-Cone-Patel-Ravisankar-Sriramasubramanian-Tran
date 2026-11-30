@@ -9,6 +9,11 @@ import KitchenDisplay from "./views/KitchenDisplay.jsx";
 import AssistantChat from "./components/AssistantChat.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 
+/**
+ * Routes for the five views. Staff views are wrapped in ProtectedRoute with the
+ * roles allowed to open them; the kiosk is public. The assistant chat shows on
+ * every page.
+ */
 export default function App() {
   useEffect(() => {
     // Refresh cached database orders for Manager, Kitchen, and Cashier.

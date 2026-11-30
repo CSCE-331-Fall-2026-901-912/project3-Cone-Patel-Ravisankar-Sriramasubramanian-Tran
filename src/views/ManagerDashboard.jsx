@@ -11,6 +11,12 @@ import { WeatherForecast } from "../components/Weather.jsx";
 
 const TABS = ["Overview", "Reports", "Orders", "Menu", "Inventory", "Employees", "Shifts"];
 
+/**
+ * Manager dashboard with tabs. Overview, Reports and Orders read the shared
+ * order cache (the last 14 days, max 500 orders, from GET /api/pos/orders).
+ * Menu and Employees edit the database directly. Inventory is browser-local
+ * (see src/data/inventory.js).
+ */
 export default function ManagerDashboard() {
   const [tab, setTab] = useState("Overview");
 
@@ -46,6 +52,7 @@ export default function ManagerDashboard() {
 
 /* ---------------- Overview ---------------- */
 
+/** Today's revenue (after refunds), top drinks, low stock and the forecast. */
 function Overview() {
   const orders = useLive(getAllOrders, ORDER_KEYS);
   const inventory = useLive(getInventory, INVENTORY_KEYS);
@@ -138,6 +145,11 @@ function localDateKey(timestamp) {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Daily sales report for a chosen date, plus a 7-day revenue trend. Built from
+ * the shared order cache, so only dates within the orders feed's window
+ * (last 14 days, max 500 orders) have data.
+ */
 function Reports() {
   const orders = useLive(getAllOrders, ORDER_KEYS);
   const inventory = useLive(getInventory, INVENTORY_KEYS);
@@ -458,6 +470,7 @@ function Reports() {
 }
 
 // Small, dependency-free charts; no charting library or backend is required.
+/** @param {{ values: { date: string, label: string, revenue: number }[] }} props */
 function RevenueChart({ values }) {
   const maxRevenue = Math.max(1, ...values.map((value) => value.revenue));
   const hasSales = values.some((value) => value.revenue > 0);
@@ -487,6 +500,7 @@ function RevenueChart({ values }) {
   );
 }
 
+/** @param {{ kiosk: number, cashier: number }} props Order counts by channel. */
 function ChannelChart({ kiosk, cashier }) {
   const total = kiosk + cashier;
   const kioskPercent = total ? Math.round((kiosk / total) * 100) : 0;
@@ -1129,12 +1143,16 @@ function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
 
 /* ---------------- Inventory ---------------- */
 
+/**
+ * Inventory list with add, edit, restock and restock history. All of it is
+ * stored in this browser only (src/data/inventory.js), not in the database.
+ */
 function InventoryTab() {
   const inventory = useLive(getInventory, INVENTORY_KEYS);
   const restockHistory = useLive(getRestockHistory, RESTOCK_HISTORY_KEYS);
   const [historySearch, setHistorySearch] = useState("");
   const [restockError, setRestockError] = useState("");
-  
+
   // Inventory search and low-stock filtering.
   const [search, setSearch] = useState("");
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
@@ -1150,7 +1168,7 @@ function InventoryTab() {
     setForm({ name: "", unit: "", quantity: "", minimum: "" });
   }
 
-  
+
   // Search by item name and optionally show only low-stock items.
   const filteredInventory = inventory.filter((item) => {
     const matchesSearch = item.name
@@ -1223,7 +1241,7 @@ function InventoryTab() {
         </label>
         <button className="btn btn-primary">Add</button>
       </form>
-      
+
       <div className="inventory-filters">
         <label>
           Search inventory

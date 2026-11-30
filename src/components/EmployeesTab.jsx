@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { ROLE_OPTIONS, fetchEmployees, createEmployee, saveEmployee, fetchCurrentUser } from "../data/employeesApi.js";
 import "./EmployeesTab.css";
 
-// SCRUM-40: Manager Employees tab backed by the employee table.
-// A manager adds someone's Google email and role; the next time that person
-// signs in with Google, they automatically get that role.
+/**
+ * SCRUM-40: Manager Employees tab backed by the employee table.
+ * A manager adds someone's Google email and role; the next time that person
+ * signs in with Google, they automatically get that role.
+ */
 export default function EmployeesTab() {
   const [employees, setEmployees] = useState([]);
   const [me, setMe] = useState(null);

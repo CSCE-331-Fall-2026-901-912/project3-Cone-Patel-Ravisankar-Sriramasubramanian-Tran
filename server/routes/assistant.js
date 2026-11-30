@@ -1,12 +1,21 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 
+/**
+ * "Boba Buddy" chat assistant (`/api/assistant`), proxied to OpenAI so the API
+ * key stays on the server. Configured with OPENAI_API_KEY (and optional
+ * OPENAI_MODEL).
+ */
 const router = Router();
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 15;
+// ip -> timestamps of recent requests. Simple single-server rate limit to
+// help prevent accidental API spend.
 const usage = new Map();
 
-// Simple single-server rate limit to help prevent accidental API spend.
+// POST /api/assistant/chat { message, history? } -> { reply }
+// The current menu is added to the system prompt as data, and only the last 8
+// history messages are sent. 403 other origin, 429 rate limited, 503 not configured.
 router.post("/chat", async (req, res) => {
   const origin = req.get("Origin");
   const allowedOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";

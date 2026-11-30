@@ -2,8 +2,17 @@ import BobaCupProgress from "./BobaCupProgress.jsx";
 import { POINTS_PER_DOLLAR } from "../data/rewards.js";
 import "./Rewards.css";
 
-// Rewards box in the kiosk's order sidebar.
-// status: { rewardsAvailable, emailAvailable } or null while loading.
+/**
+ * Rewards box in the kiosk's order sidebar: a sign-in prompt for guests, or the
+ * signed-in customer's points and rewards. Hidden when rewards aren't set up.
+ * @param {object} props
+ * @param {{ rewardsAvailable: boolean, emailAvailable: boolean } | null} props.status
+ *   null while loading.
+ * @param {object|null} props.account Signed-in customer's account, or null.
+ * @param {() => void} props.onSignIn
+ * @param {() => void} props.onSignOut
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ */
 export default function RewardsPanel({ status, account, onSignIn, onSignOut, t = (text) => text }) {
   if (account) {
     return (

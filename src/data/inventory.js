@@ -1,4 +1,6 @@
-// Inventory. Future: GET/POST/PATCH /api/inventory backed by the inventory table.
+// Inventory for the Manager Inventory tab and the Overview "Low stock" panel.
+// Stored only in this browser's localStorage (seeded with sample items below);
+// it is not connected to the inventory table or /api/inventory.
 import { load, save } from "./store.js";
 
 const KEY = "pos_inventory";
@@ -23,6 +25,7 @@ export function getInventory() {
   return load(KEY, DEFAULT_INVENTORY);
 }
 
+/** True when the item is below its minimum (at the minimum is not low). */
 export function isLowStock(item) {
   return item.quantity < item.minimum;
 }
@@ -44,6 +47,13 @@ export function getRestockHistory() {
   return Array.isArray(history) ? history : [];
 }
 
+/**
+ * Adds stock and records it in the restock history.
+ * @param {number} itemId
+ * @param {number} amount Positive whole number.
+ * @returns {object} The history entry.
+ * @throws {Error} For an invalid amount or unknown item.
+ */
 export function restockInventoryItem(itemId, amount) {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new Error("Restock quantity must be a positive whole number.");

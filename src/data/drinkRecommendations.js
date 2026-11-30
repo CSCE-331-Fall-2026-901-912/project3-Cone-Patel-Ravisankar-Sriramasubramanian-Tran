@@ -1,3 +1,7 @@
+// Drink recommendations for the kiosk's preference quiz (PreferenceQuiz.jsx).
+// Flavors are tagged by drink name because the menu table has no flavor column,
+// so new drinks need an entry in FLAVOR_TAGS_BY_DRINK_NAME to match a flavor.
+
 export const FLAVOR_PREFERENCES = [
   { id: "fruit", label: "Fruit" },
   { id: "tea", label: "Tea" },
@@ -42,6 +46,12 @@ function normalizeName(name) {
   return String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/**
+ * Flavors that at least one available drink has, so the quiz never offers a
+ * flavor with no matching drink.
+ * @param {import("./api.js").MenuItem[]} menu
+ * @returns {{ id: string, label: string }[]}
+ */
 export function getAvailableFlavorPreferences(menu) {
   const availableTags = new Set(
     menu
@@ -52,6 +62,14 @@ export function getAvailableFlavorPreferences(menu) {
   return FLAVOR_PREFERENCES.filter((preference) => availableTags.has(preference.id));
 }
 
+/**
+ * Top 3 available drinks for the quiz answers. A category match scores 5 and a
+ * flavor match 4; sweetness and toppings don't affect ranking (they're applied
+ * as customizations instead). Ties go to the lower menu id, then the name.
+ * @param {import("./api.js").MenuItem[]} menu
+ * @param {{ category?: string, flavor?: string }} [preferences]
+ * @returns {{ drink: object, score: number, matchedCategory: boolean, matchedFlavor: boolean }[]}
+ */
 export function rankDrinks(menu, preferences = {}) {
   return menu
     .filter((drink) => drink.active === true)

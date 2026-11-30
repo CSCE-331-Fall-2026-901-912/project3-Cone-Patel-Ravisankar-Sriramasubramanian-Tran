@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:3001";
 
+/**
+ * Employee sign-in status with Google sign-in / sign-out buttons. Sign-in is a
+ * full-page redirect to the backend's /api/auth/google.
+ */
 export default function GoogleAuth() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);

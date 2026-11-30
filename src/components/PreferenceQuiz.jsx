@@ -18,6 +18,17 @@ function createEmptyAnswers() {
   };
 }
 
+/**
+ * Four-question kiosk quiz (category, sweetness, flavor, toppings) that
+ * recommends up to three available drinks (see drinkRecommendations.js).
+ * @param {object} props
+ * @param {import("../data/api.js").MenuItem[]} props.menu
+ * @param {(drink: object) => string|null} props.imageForDrink
+ * @param {() => void} props.onExit
+ * @param {(drink: object, answers: object) => void} props.onChooseDrink Opens the
+ *   customize dialog with the chosen sweetness and toppings preselected.
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ */
 export default function PreferenceQuiz({
   menu,
   imageForDrink,

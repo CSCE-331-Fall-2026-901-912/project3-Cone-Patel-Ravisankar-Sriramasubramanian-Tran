@@ -1,8 +1,13 @@
 import express from "express";
 
+/**
+ * Kiosk translation proxy (`POST /api/translate`) for DeepL. Keeps the DeepL key
+ * on the server and caches results in memory so each phrase is paid for once
+ * per server start.
+ */
 const router = express.Router();
 
-// Cache translations to avoid repeated DeepL API requests.
+// (text, language) -> translated text.
 const translationCache = new Map();
 const MAX_TEXTS_PER_REQUEST = 50;
 const MAX_RETRIES = 2;
@@ -12,6 +17,13 @@ function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/**
+ * How long to wait before retrying DeepL: its Retry-After header (seconds or an
+ * HTTP date, capped at 5 s) if present, otherwise exponential backoff.
+ * @param {string|null} retryAfter Retry-After header value.
+ * @param {number} attempt Zero-based attempt number.
+ * @returns {number} Milliseconds to wait.
+ */
 function retryDelay(retryAfter, attempt) {
   if (retryAfter) {
     const seconds = Number(retryAfter);
@@ -27,6 +39,9 @@ function retryDelay(retryAfter, attempt) {
   return 500 * (2 ** attempt);
 }
 
+// POST /api/translate { text: string | string[] (max 50), targetLang }
+//   -> { translatedText } for one string, or { translations: [{ text, translatedText }] }
+// 400 bad input/unsupported language, 503 no DEEPL_API_KEY, 502 DeepL failed.
 router.post("/", async (req, res) => {
   try {
     const { text, targetLang } = req.body;
@@ -38,7 +53,6 @@ router.post("/", async (req, res) => {
         texts.every((value) => typeof value === "string" && value.trim())
       : typeof text === "string" && text.trim();
 
-    // Validate input.
     if (!hasValidTexts || typeof targetLang !== "string") {
       return res.status(400).json({
         error: `Valid text${isBatch ? " array" : ""} and targetLang are required.`,
@@ -62,7 +76,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    // English is the original kiosk language.
+    // Kiosk text is written in English, so only missing translations go to DeepL.
     const cacheKey = (value) => JSON.stringify([value, language]);
     const missingTexts = [
       ...new Set(texts.filter((value) => !translationCache.has(cacheKey(value)))),
@@ -77,6 +91,7 @@ router.post("/", async (req, res) => {
         });
       }
 
+      // DeepL Free keys end in ":fx" and use a different host.
       const apiUrl = apiKey.endsWith(":fx")
         ? "https://api-free.deepl.com/v2/translate"
         : "https://api.deepl.com/v2/translate";

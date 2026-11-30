@@ -6,14 +6,17 @@ import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx"
 import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
 
-//built for speed: every drink on one screen, grouped by category
-//with the current order always visible on the right
+/**
+ * Cashier register, built for speed: every drink on one screen, grouped by
+ * category, with the current order always visible on the right. Orders are
+ * tied to the signed-in employee on the server.
+ */
 export default function CashierScreen() {
   const [menu, setMenu] = useState([]);
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState("");
 
-  //load the live menu from the backend
+  // Load the live menu from the backend.
   useEffect(() => {
     const controller = new AbortController();
     fetchMenu(controller.signal)
@@ -27,7 +30,7 @@ export default function CashierScreen() {
   const [employees, setEmployees] = useState([]);
   const [employeeError, setEmployeeError] = useState("");
 
-  //load the real employees from the database for the cashier dropdown.
+  // Load the real employees from the database for the cashier dropdown.
   useEffect(() => {
     fetchEmployees()
       .then((list) => {
@@ -50,7 +53,7 @@ export default function CashierScreen() {
 
   const { subtotal, tax, total } = orderTotals(cart);
   const employee = employees.find((e) => e.id === Number(employeeId));
-  //close the payment confirmation with the Escape key
+  // Close the payment confirmation with the Escape key.
   useEffect(() => {
     if (!pendingPayment) return undefined;
     const onKey = (e) => e.key === "Escape" && setPendingPayment(null);

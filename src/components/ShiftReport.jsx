@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiJson } from "../data/api.js";
 
-//manager view of recent clock-ins and clock-outs.
+// Manager view of recent clock-ins and clock-outs.
 export default function ShiftReport() {
   const [shifts, setShifts] = useState([]);
   const [error, setError] = useState("");

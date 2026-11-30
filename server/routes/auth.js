@@ -3,10 +3,17 @@ import { linkEmployeeAccount } from "./employees.js";
 import { Router } from "express";
 import * as oidc from "openid-client";
 
+/**
+ * Employee sign-in with Google (OpenID Connect + PKCE), at `/api/auth`.
+ * The signed-in user lives in the express-session cookie (bobabliss.sid); the
+ * role always comes from the employee table, so a Google account only gets
+ * access once a manager has added that email on the Employees tab.
+ */
 const router = Router();
 
 let googleConfig;
 
+/** Google's OpenID configuration, discovered once and reused. */
 async function getGoogleConfig() {
   if (!googleConfig) {
     googleConfig = await oidc.discovery(
@@ -19,6 +26,11 @@ async function getGoogleConfig() {
   return googleConfig;
 }
 
+/**
+ * @param {string} googleId Google account "sub".
+ * @returns {Promise<{ employee_id: number, role: string } | null>} null when the
+ *   account isn't linked to an employee.
+ */
 async function getEmployeeRole(googleId) {
   const result = await pool.query(
     `SELECT e.employee_id, e.role
@@ -31,7 +43,8 @@ async function getEmployeeRole(googleId) {
   return result.rows[0] || null;
 }
 
-// Start Google sign-in
+// GET /api/auth/google - start Google sign-in. Saves the state and PKCE verifier
+// in the session, then redirects to Google.
 router.get("/google", async (req, res, next) => {
   try {
     const config = await getGoogleConfig();
@@ -61,7 +74,10 @@ router.get("/google", async (req, res, next) => {
   }
 });
 
-// Handle Google callback
+// GET /api/auth/google/callback - Google redirects here. Verifies the code,
+// records the account and login, links it to an employee with the same email,
+// then starts a fresh session (regenerate prevents session fixation) and
+// redirects to the frontend.
 router.get("/google/callback", async (req, res, next) => {
   try {
     const { state, codeVerifier } = req.session.oauth || {};
@@ -151,7 +167,7 @@ router.get("/google/callback", async (req, res, next) => {
   }
 });
 
-// Get authenticated user
+// GET /api/auth/me -> { user } with the current role from the database, 401 if signed out
 router.get("/me", async (req, res, next) => {
   try {
     if (!req.session.user) {
@@ -176,7 +192,8 @@ router.get("/me", async (req, res, next) => {
   }
 });
 
-// Logout
+// POST /api/auth/logout - destroys the session and clears the cookie
+// (requires the trusted origin; see server/index.js).
 router.post("/logout", (req, res, next) => {
   req.session.destroy((error) => {
     if (error) return next(error);

@@ -45,8 +45,13 @@ function bodyPart(contentType, body) {
   ];
 }
 
-// Builds the raw RFC 5322 message: multipart/alternative with text, then HTML.
-// Gmail adds Date, Message-ID and its DKIM signature when it sends.
+/**
+ * Builds the raw RFC 5322 message: multipart/alternative with text, then HTML.
+ * Gmail adds Date, Message-ID and its DKIM signature when it sends.
+ * @param {{ from: string, fromName: string, to: string, subject: string, text: string, html: string }} message
+ * @returns {string}
+ * @throws {EmailError} If a header value contains a line break (header injection).
+ */
 export function buildMimeMessage({ from, fromName, to, subject, text, html }) {
   const boundary = `bb_${randomBytes(12).toString("hex")}`;
   return [
@@ -66,6 +71,12 @@ export function buildMimeMessage({ from, fromName, to, subject, text, html }) {
   ].join("\r\n");
 }
 
+/**
+ * Creates the email sender used by the rewards routes. Options default to the
+ * GMAIL_* environment variables; tests pass their own `fetch` and clock.
+ * @returns {{ configured: boolean, sendCode: (email: string, code: string, minutes: number) => Promise<void> }}
+ *   sendCode throws EmailError when the email can't be sent.
+ */
 export function createGmailEmail({
   clientId = process.env.GMAIL_CLIENT_ID,
   clientSecret = process.env.GMAIL_CLIENT_SECRET,

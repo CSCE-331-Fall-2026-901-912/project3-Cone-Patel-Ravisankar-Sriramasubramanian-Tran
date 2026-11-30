@@ -20,7 +20,7 @@ const MAX_REASON_LENGTH = 300;
 
 const createTableSql = readFileSync(new URL("../sql/order_refund.sql", import.meta.url), "utf8");
 
-// Create the table on startup if it doesn't exist yet.
+/** Creates order_refund on server startup if it doesn't exist yet (idempotent). */
 export async function ensureRefundTable() {
   await pool.query(createTableSql);
 }
@@ -43,7 +43,11 @@ function toRefund(row) {
   };
 }
 
-// Used by the orders feed (routes/pos.js) to attach refund info to each order.
+/**
+ * Refund info for the orders feed (routes/pos.js).
+ * @param {number[]} orderIds
+ * @returns {Promise<Map<number, object>>} order_id -> refund (at most one per order).
+ */
 export async function getRefundsForOrders(orderIds) {
   if (orderIds.length === 0) return new Map();
   const result = await pool.query(
@@ -73,7 +77,10 @@ router.get("/", requireRole("manager"), async (req, res) => {
   }
 });
 
-// POST /api/refunds { orderId, type, amount?, reason }
+// POST /api/refunds { orderId, type, amount?, reason } -> 201 { refund, rewards }
+// The order's sale rows are locked so two managers can't refund it at once.
+// Cancellations always refund the full amount paid; refunds can be partial.
+// rewards is the points adjustment for a signed-in kiosk order, or null.
 router.post("/", requireRole("manager"), async (req, res) => {
   const { orderId, type, amount, reason } = req.body || {};
   const id = Number(orderId);

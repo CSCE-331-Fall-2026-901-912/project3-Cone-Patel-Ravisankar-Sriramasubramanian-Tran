@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { apiJson } from "../data/api.js";
 
-//clock-in / clock-out control for the selected employee.
+/**
+ * Clock-in / clock-out button for the selected employee (Cashier screen).
+ * @param {{ employee: { id: number, name: string } | null }} props
+ */
 export default function ClockInOut({ employee }) {
   const [shift, setShift] = useState(null);
   const [error, setError] = useState("");
 
-  //check whether the selected employee already has an open shift.
+  // Check whether the selected employee already has an open shift.
   useEffect(() => {
     if (!employee) return;
     setError("");

@@ -1,7 +1,14 @@
 // Shared helpers for talking to the Express backend.
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
-// JSON request that throws a readable error on failure.
+/**
+ * JSON request to the backend with the session cookie included.
+ * Passing `options.headers` replaces the default JSON Content-Type header.
+ * @param {string} path e.g. "/api/menu".
+ * @param {RequestInit} [options]
+ * @returns {Promise<any>} The parsed JSON body.
+ * @throws {Error} With the server's `error` message on a non-2xx response.
+ */
 export async function apiJson(path, options = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     credentials: "include",
@@ -13,7 +20,20 @@ export async function apiJson(path, options = {}) {
   return data;
 }
 
-// GET /api/menu, converted from the PostgreSQL column names to the shape the UI uses.
+/**
+ * @typedef {object} MenuItem
+ * @property {number} id menu_id
+ * @property {string} name
+ * @property {string} category
+ * @property {number} price Base price in dollars.
+ * @property {boolean} active Available to order.
+ */
+
+/**
+ * GET /api/menu, available drinks only, in the shape the UI uses.
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<MenuItem[]>}
+ */
 export async function fetchMenu(signal) {
   const data = await apiJson("/api/menu", { signal });
   return data.items
@@ -27,7 +47,10 @@ export async function fetchMenu(signal) {
     }));
 }
 
-// GET /api/shifts/employees, converted to the shape the UI uses.
+/**
+ * GET /api/shifts/employees (every employee, including inactive ones).
+ * @returns {Promise<{ id: number, name: string, role: string }[]>}
+ */
 export async function fetchEmployees() {
   const data = await apiJson("/api/shifts/employees");
   return data.employees.map((e) => ({ id: e.employee_id, name: e.employee_name, role: e.role }));

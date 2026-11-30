@@ -4,7 +4,12 @@ import { money } from "../data/store.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import "./Receipt.css";
 
-//small popup receipt shown after checkout (kiosk and cashier)
+/**
+ * Small popup receipt shown after checkout (Kiosk and Cashier).
+ * @param {{ order: object, onClose: () => void }} props `order` is the checkout
+ *   result plus the cart items, payment and time; discount and rewards rows only
+ *   show for signed-in rewards orders.
+ */
 export default function Receipt({ order, onClose }) {
   useEscapeKey(onClose);
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 const STARTER = { role: "assistant", content: "Hi! I'm Boba Buddy 🧋 Ask me about our drinks, prices, or what to try!" };
 const SUGGESTIONS = ["What drinks do you recommend?", "What's on the menu?", "What can you tell me about milk tea?"];
 
+/** "Boba Buddy" chat widget shown on every screen (POST /api/assistant/chat). */
 export default function AssistantChat() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([STARTER]);

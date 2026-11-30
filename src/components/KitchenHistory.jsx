@@ -4,8 +4,10 @@ import { useLive } from "../data/store.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import "./KitchenHistory.css";
 
-// History tab for the Kitchen Display: completed orders with timestamps.
-// Tapping an order opens a small window with its full details and timeline.
+/**
+ * History tab for the Kitchen Display: completed orders with timestamps.
+ * Tapping an order opens a small window with its full details and timeline.
+ */
 export default function KitchenHistory() {
   const orders = useLive(getCompletedOrders, ORDER_KEYS);
   const [selected, setSelected] = useState(null); // order number shown in the details window

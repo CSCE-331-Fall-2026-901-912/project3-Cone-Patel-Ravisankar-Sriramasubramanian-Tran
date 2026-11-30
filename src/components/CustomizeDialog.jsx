@@ -3,7 +3,18 @@ import { SIZES, SUGAR_LEVELS, ICE_LEVELS, TOPPINGS } from "../data/menu.js";
 import { itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 
-// Size / sugar / ice / toppings / quantity picker, shared by the Kiosk and Cashier.
+/**
+ * Size / sugar / ice / toppings / quantity picker, shared by the Kiosk and Cashier.
+ * @param {object} props
+ * @param {import("../data/api.js").MenuItem} props.drink
+ * @param {(item: import("../data/orders.js").CartItem) => void} props.onAdd Called
+ *   with the customized line (without cartId).
+ * @param {() => void} props.onCancel
+ * @param {boolean} [props.compact] Smaller layout for the Cashier screen.
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ * @param {string} [props.initialSugar] Preselected sugar level (from the quiz).
+ * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
+ */
 export default function CustomizeDialog({
   drink,
   onAdd,

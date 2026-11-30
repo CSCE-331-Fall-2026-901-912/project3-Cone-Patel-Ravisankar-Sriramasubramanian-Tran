@@ -3,6 +3,11 @@ import { getActiveOrders, getRecentlyReady, getCompletedOrders, updateStatus, OR
 import { useLive } from "../data/store.js";
 import KitchenHistory from "../components/KitchenHistory.jsx";
 
+/**
+ * Kitchen queue: new and in-progress tickets with timers, a "recently ready"
+ * strip, sound alerts for new orders, and a History tab. Reads the shared order
+ * cache that App.jsx refreshes every 5 seconds.
+ */
 export default function KitchenDisplay() {
   const orders = useLive(getActiveOrders, ORDER_KEYS);
   const ready = useLive(getRecentlyReady, ORDER_KEYS);
@@ -13,7 +18,7 @@ export default function KitchenDisplay() {
     (order) => order.status === "in-progress"
   ).length;
   const [tab, setTab] = useState("active"); // "active" or "history"
-  
+
   // SCRUM-46: Kitchen sound notifications
   const [soundEnabled, setSoundEnabled] = useState(
   () => localStorage.getItem("kitchenSoundEnabled") === "true"
@@ -22,7 +27,7 @@ export default function KitchenDisplay() {
   const previousOrdersRef = useRef(null);
 
   // Enable or disable notification sounds.
-  
+
 async function toggleSound() {
   if (soundEnabled) {
     setSoundEnabled(false);
@@ -140,7 +145,7 @@ async function toggleSound() {
 
   return (
     <div className="kitchen">
-      
+
 <header className="kitchen-header">
   <div>
     <h1>Kitchen Display</h1>

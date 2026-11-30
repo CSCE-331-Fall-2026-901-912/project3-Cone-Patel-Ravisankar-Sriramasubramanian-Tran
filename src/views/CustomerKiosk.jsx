@@ -58,6 +58,11 @@ const DRINK_IMAGES_BY_NAME = Object.fromEntries(
   ])
 );
 
+/**
+ * Customer self-service kiosk: browse and search the menu, customize drinks,
+ * take the preference quiz, review and place card orders, and optionally sign
+ * in to rewards. All visible text goes through t() for the language picker.
+ */
 export default function CustomerKiosk() {
   const [menu, setMenu] = useState([]);
   const [category, setCategory] = useState("");
@@ -70,370 +75,369 @@ export default function CustomerKiosk() {
 
   const categories = [...new Set(menu.map((drink) => drink.category))];
 
-  // Display translated text when available.
-  // Keep the original English text as a fallback.
+  // Translated text when available, otherwise the original English.
   function t(text) {
     if (language === "EN") return text;
 
     return translations[language]?.[text] || text;
   }
 
-  // Fetch translations when the selected language changes.
-useEffect(() => {
-  if (language === "EN" || menu.length === 0) {
-    setTranslationLoading(false);
-    return;
-  }
+  // Fetch translations when the language (or menu) changes. Only phrases not
+  // already translated are sent, in batches of 50 (the server's limit).
+  useEffect(() => {
+    if (language === "EN" || menu.length === 0) {
+      setTranslationLoading(false);
+      return;
+    }
 
-  let cancelled = false;
+    let cancelled = false;
 
-  const API_URL =
-    import.meta.env.VITE_API_URL || "http://localhost:3001";
+    const API_URL =
+      import.meta.env.VITE_API_URL || "http://localhost:3001";
 
-  // All text we want to translate.
-  const texts = [
-    // Header and search
-    "Tap a drink to customize it",
-    "Need a little inspiration?",
-    "Answer 4 quick questions to discover your perfect boba match!",
-    "Find Your Perfect Drink",
-    "Language:",
-    "Search drinks",
-    "Search for Taro, Mango, Milk Tea...",
-    "Clear",
-    "drink",
-    "drinks",
-    "found",
-    "Loading menu...",
-    "No drinks found. Try another search or clear your search.",
+    // All text we want to translate.
+    const texts = [
+      // Header and search
+      "Tap a drink to customize it",
+      "Need a little inspiration?",
+      "Answer 4 quick questions to discover your perfect boba match!",
+      "Find Your Perfect Drink",
+      "Language:",
+      "Search drinks",
+      "Search for Taro, Mango, Milk Tea...",
+      "Clear",
+      "drink",
+      "drinks",
+      "found",
+      "Loading menu...",
+      "No drinks found. Try another search or clear your search.",
 
-    // Cart
-    "Your Order",
-    "No drinks yet.",
-    "Remove",
-    "Subtotal",
-    "Tax",
-    "Total",
-    "Review Order",
+      // Cart
+      "Your Order",
+      "No drinks yet.",
+      "Remove",
+      "Subtotal",
+      "Tax",
+      "Total",
+      "Review Order",
 
-    // Customization popup
+      // Customization popup
 
-    "Size",
-    "Regular",
-    "Large",
-    "Sugar",
-    "Ice",
-    "No Ice",
-    "Less Ice",
-    "Regular Ice",
-    "Extra Ice",
-    "Toppings (choose any)",
-    "Boba",
-    "Lychee Jelly",
-    "Pudding",
-    "Cheese Foam",
-    "Red Bean",
-    "Quantity",
-    "Decrease quantity",
-    "Increase quantity",
-    "Cancel",
-    "Add to Order",
-    "sugar",
+      "Size",
+      "Regular",
+      "Large",
+      "Sugar",
+      "Ice",
+      "No Ice",
+      "Less Ice",
+      "Regular Ice",
+      "Extra Ice",
+      "Toppings (choose any)",
+      "Boba",
+      "Lychee Jelly",
+      "Pudding",
+      "Cheese Foam",
+      "Red Bean",
+      "Quantity",
+      "Decrease quantity",
+      "Increase quantity",
+      "Cancel",
+      "Add to Order",
+      "sugar",
 
-    // Preference quiz
-    "Your drink recommendations",
-    "Which drink category sounds good?",
-    "How sweet do you like your drink?",
-    "Which named flavor sounds good?",
-    "Which toppings would you like?",
-    "No preference",
-    "No toppings",
-    "Quiz progress",
-    "Question",
-    "of",
-    "Next",
-    "Back",
-    "Exit",
-    "Top recommendations",
-    "Recommendation",
-    "Retake Quiz",
-    "Customize this drink",
-    "Matches your category preference.",
-    "Matches your flavor preference.",
-    "Available menu suggestion; customize it to your taste.",
-    "These suggestions match your category or flavor selections.",
-    "These are available suggestions, not personalized matches.",
-    "There are no available drinks to recommend right now.",
-    "No drinks are currently available for recommendations.",
-    ...FLAVOR_PREFERENCES.map((preference) => preference.label),
+      // Preference quiz
+      "Your drink recommendations",
+      "Which drink category sounds good?",
+      "How sweet do you like your drink?",
+      "Which named flavor sounds good?",
+      "Which toppings would you like?",
+      "No preference",
+      "No toppings",
+      "Quiz progress",
+      "Question",
+      "of",
+      "Next",
+      "Back",
+      "Exit",
+      "Top recommendations",
+      "Recommendation",
+      "Retake Quiz",
+      "Customize this drink",
+      "Matches your category preference.",
+      "Matches your flavor preference.",
+      "Available menu suggestion; customize it to your taste.",
+      "These suggestions match your category or flavor selections.",
+      "These are available suggestions, not personalized matches.",
+      "There are no available drinks to recommend right now.",
+      "No drinks are currently available for recommendations.",
+      ...FLAVOR_PREFERENCES.map((preference) => preference.label),
 
-    // Review Order page
-    "Review Your Order",
-    "Check your drinks before you place your order.",
-    "Your order is empty.",
-    "Back to Menu",
-    "Drinks in your order",
-    "each",
-    "Summary",
-    "Confirm & Place Order",
-    "Quantity of",
-    "Decrease quantity of",
-    "Increase quantity of",
-    "Order total",
-    "Submitting…",
+      // Review Order page
+      "Review Your Order",
+      "Check your drinks before you place your order.",
+      "Your order is empty.",
+      "Back to Menu",
+      "Drinks in your order",
+      "each",
+      "Summary",
+      "Confirm & Place Order",
+      "Quantity of",
+      "Decrease quantity of",
+      "Increase quantity of",
+      "Order total",
+      "Submitting…",
 
-    // Rewards
-    "Boba Bliss Rewards",
-    "Your rewards",
-    "Sign in with email",
-    "Sign in for rewards",
-    "Sign out",
-    "Earn",
-    "points per $1 and get up to $5 off.",
-    "Rewards sign-in is unavailable right now. You can still order as a guest.",
-    "Choose a reward when you review your order.",
-    "points",
-    "pts",
-    "off",
-    "available",
-    "more points to",
-    "You can use the biggest reward!",
-    "Enter your email to earn",
-    "points for every $1. We'll email you a code to sign in.",
-    "Email address",
-    "Email endings",
-    "Continue as guest",
-    "Sending…",
-    "Wait",
-    "Email me a code",
-    "We only use your email for rewards sign-in codes.",
-    "Enter your code",
-    "We emailed a 6-digit code to",
-    "Didn't receive your code? Check your spam or junk folder.",
-    "Code expires in",
-    "This code has expired. Request a new code.",
-    "Verification code",
-    "Checking…",
-    "Resend code in",
-    "Resend code",
-    "Change email",
-    "You're enrolled!",
-    "Welcome back!",
-    "Your Boba Bliss Rewards account is ready. You'll earn",
-    "points for every $1 on this order.",
-    "You have",
-    "points.",
-    "Start ordering",
-    "Number pad",
-    "Delete",
-    "Tries left:",
-    "Enter a valid email address",
-    "Please wait before requesting another code.",
-    "Too many codes were requested for this email. Try again later.",
-    "We can't send more codes right now. Please try again later.",
-    "Too many requests from this kiosk. Please wait a moment.",
-    "Email sign-in is unavailable right now. You can still order as a guest.",
-    "Enter the 6-digit code from the email",
-    "That code isn't right. Check the email and try again.",
-    "That code has expired or was already used. Request a new code.",
-    "Too many tries. Request a new code to try again.",
-    "Can't reach the server. Check the connection and try again.",
-    "Use a reward",
-    "No reward this time",
-    "Not enough points",
-    "Order subtotal must be more than the reward",
-    "Reward",
-    "You'll earn about",
-    "points on this order.",
-    "Points earned",
-    "Points redeemed",
-    "New balance",
-    "Your rewards sign-in ended. Sign in again or place the order as a guest.",
-    "Are you still there?",
-    "For your privacy, we'll sign you out of rewards in",
-    "seconds.",
-    "I'm still here",
-    "You were signed out of rewards.",
+      // Rewards
+      "Boba Bliss Rewards",
+      "Your rewards",
+      "Sign in with email",
+      "Sign in for rewards",
+      "Sign out",
+      "Earn",
+      "points per $1 and get up to $5 off.",
+      "Rewards sign-in is unavailable right now. You can still order as a guest.",
+      "Choose a reward when you review your order.",
+      "points",
+      "pts",
+      "off",
+      "available",
+      "more points to",
+      "You can use the biggest reward!",
+      "Enter your email to earn",
+      "points for every $1. We'll email you a code to sign in.",
+      "Email address",
+      "Email endings",
+      "Continue as guest",
+      "Sending…",
+      "Wait",
+      "Email me a code",
+      "We only use your email for rewards sign-in codes.",
+      "Enter your code",
+      "We emailed a 6-digit code to",
+      "Didn't receive your code? Check your spam or junk folder.",
+      "Code expires in",
+      "This code has expired. Request a new code.",
+      "Verification code",
+      "Checking…",
+      "Resend code in",
+      "Resend code",
+      "Change email",
+      "You're enrolled!",
+      "Welcome back!",
+      "Your Boba Bliss Rewards account is ready. You'll earn",
+      "points for every $1 on this order.",
+      "You have",
+      "points.",
+      "Start ordering",
+      "Number pad",
+      "Delete",
+      "Tries left:",
+      "Enter a valid email address",
+      "Please wait before requesting another code.",
+      "Too many codes were requested for this email. Try again later.",
+      "We can't send more codes right now. Please try again later.",
+      "Too many requests from this kiosk. Please wait a moment.",
+      "Email sign-in is unavailable right now. You can still order as a guest.",
+      "Enter the 6-digit code from the email",
+      "That code isn't right. Check the email and try again.",
+      "That code has expired or was already used. Request a new code.",
+      "Too many tries. Request a new code to try again.",
+      "Can't reach the server. Check the connection and try again.",
+      "Use a reward",
+      "No reward this time",
+      "Not enough points",
+      "Order subtotal must be more than the reward",
+      "Reward",
+      "You'll earn about",
+      "points on this order.",
+      "Points earned",
+      "Points redeemed",
+      "New balance",
+      "Your rewards sign-in ended. Sign in again or place the order as a guest.",
+      "Are you still there?",
+      "For your privacy, we'll sign you out of rewards in",
+      "seconds.",
+      "I'm still here",
+      "You were signed out of rewards.",
 
-    // Weather banner
-    "Today's weather",
-    "Clear",
-    "Partly cloudy",
-    "Cloudy",
-    "Foggy",
-    "Drizzle",
-    "Rain",
-    "Snow",
-    "Thunderstorms",
-    "Unknown",
-    "Rainy day? Warm up with a cozy milk tea.",
-    "It's hot out! Cool off with an iced fruit tea.",
-    "Chilly today. A warm milk tea hits the spot.",
-    "Perfect weather for a classic milk tea.",
-    "Translating...",
+      // Weather banner
+      "Today's weather",
+      "Clear",
+      "Partly cloudy",
+      "Cloudy",
+      "Foggy",
+      "Drizzle",
+      "Rain",
+      "Snow",
+      "Thunderstorms",
+      "Unknown",
+      "Rainy day? Warm up with a cozy milk tea.",
+      "It's hot out! Cool off with an iced fruit tea.",
+      "Chilly today. A warm milk tea hits the spot.",
+      "Perfect weather for a classic milk tea.",
+      "Translating...",
 
-    // Confirmation page
-    "Thank you!",
-    "Your order number is",
-    "We'll call your number when your drinks are ready.",
-    "Start a new order",
+      // Confirmation page
+      "Thank you!",
+      "Your order number is",
+      "We'll call your number when your drinks are ready.",
+      "Start a new order",
 
-    // Menu categories and drink names
-    ...menu.map((drink) => drink.name),
-    ...menu.map((drink) => drink.category),
-  ];
+      // Menu categories and drink names
+      ...menu.map((drink) => drink.name),
+      ...menu.map((drink) => drink.category),
+    ];
 
-  const uniqueTexts = [...new Set(texts)];
+    const uniqueTexts = [...new Set(texts)];
 
-  async function fetchTranslations() {
-    setTranslationLoading(true);
+    async function fetchTranslations() {
+      setTranslationLoading(true);
 
-    const existing = translations[language] || {};
-    const missingTexts = uniqueTexts.filter((text) => !existing[text]);
-    const batchSize = 50;
-    let failedCount = 0;
+      const existing = translations[language] || {};
+      const missingTexts = uniqueTexts.filter((text) => !existing[text]);
+      const batchSize = 50;
+      let failedCount = 0;
 
-    try {
-      for (let i = 0; i < missingTexts.length; i += batchSize) {
-        if (cancelled) return;
+      try {
+        for (let i = 0; i < missingTexts.length; i += batchSize) {
+          if (cancelled) return;
 
-        const batch = missingTexts.slice(i, i + batchSize);
+          const batch = missingTexts.slice(i, i + batchSize);
 
-        try {
-          const response = await fetch(`${API_URL}/api/translate`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              text: batch,
-              targetLang: language,
-            }),
-          });
+          try {
+            const response = await fetch(`${API_URL}/api/translate`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                text: batch,
+                targetLang: language,
+              }),
+            });
 
-          if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            throw new Error(
-              data.error || `Translation failed (HTTP ${response.status})`
-            );
-          }
-
-          const data = await response.json();
-          if (
-            !Array.isArray(data.translations) ||
-            data.translations.length !== batch.length
-          ) {
-            throw new Error(
-              "Translation response did not match the requested batch."
-            );
-          }
-
-          const translatedEntries = data.translations.map((item, index) => {
-            if (
-              item.text !== batch[index] ||
-              typeof item.translatedText !== "string" ||
-              !item.translatedText.trim()
-            ) {
-              throw new Error(`No translation returned for "${batch[index]}".`);
+            if (!response.ok) {
+              const data = await response.json().catch(() => ({}));
+              throw new Error(
+                data.error || `Translation failed (HTTP ${response.status})`
+              );
             }
 
-            return [batch[index], item.translatedText];
-          });
+            const data = await response.json();
+            if (
+              !Array.isArray(data.translations) ||
+              data.translations.length !== batch.length
+            ) {
+              throw new Error(
+                "Translation response did not match the requested batch."
+              );
+            }
 
-          if (!cancelled) {
-            setTranslations((current) => ({
-              ...current,
-              [language]: {
-                ...current[language],
-                ...Object.fromEntries(translatedEntries),
-              },
-            }));
+            const translatedEntries = data.translations.map((item, index) => {
+              if (
+                item.text !== batch[index] ||
+                typeof item.translatedText !== "string" ||
+                !item.translatedText.trim()
+              ) {
+                throw new Error(`No translation returned for "${batch[index]}".`);
+              }
+
+              return [batch[index], item.translatedText];
+            });
+
+            if (!cancelled) {
+              setTranslations((current) => ({
+                ...current,
+                [language]: {
+                  ...current[language],
+                  ...Object.fromEntries(translatedEntries),
+                },
+              }));
+            }
+          } catch (error) {
+            if (cancelled) return;
+            failedCount += batch.length;
+            console.error(`Translation batch failed for ${language}:`, error);
           }
-        } catch (error) {
-          if (cancelled) return;
-          failedCount += batch.length;
-          console.error(`Translation batch failed for ${language}:`, error);
+        }
+
+        if (failedCount > 0) {
+          console.warn(`${failedCount} translations failed for ${language}`);
+        }
+      } finally {
+        if (!cancelled) {
+          setTranslationLoading(false);
         }
       }
+    }
 
-      if (failedCount > 0) {
-        console.warn(`${failedCount} translations failed for ${language}`);
-      }
-    } finally {
-      if (!cancelled) {
-        setTranslationLoading(false);
+    fetchTranslations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [language, menu]);
+
+  // Load the menu once; only available drinks are shown.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function fetchMenu() {
+      try {
+        const API_URL =
+          import.meta.env.VITE_API_URL || "http://localhost:3001";
+
+        const response = await fetch(`${API_URL}/api/menu`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to load menu");
+        }
+
+        const data = await response.json();
+
+        // Convert PostgreSQL fields to the format used by the kiosk.
+        const formattedMenu = data.items
+          .filter((item) => item.availability)
+          .map((item) => ({
+            id: item.menu_id,
+            name: item.item_name,
+            category: item.category,
+            price: Number(item.price),
+            active: item.availability,
+          }));
+
+        setMenu(formattedMenu);
+
+        setCategory((current) =>
+          formattedMenu.some((item) => item.category === current)
+            ? current
+            : formattedMenu[0]?.category ?? ""
+        );
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Menu API error:", error);
+          setMenuError("Unable to load menu. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
-  }
 
-  fetchTranslations();
+    fetchMenu();
 
-  return () => {
-    cancelled = true;
-  };
-}, [language, menu]);
-
-useEffect(() => {
-  const controller = new AbortController();
-
-  async function fetchMenu() {
-    try {
-      const API_URL =
-        import.meta.env.VITE_API_URL || "http://localhost:3001";
-
-      const response = await fetch(`${API_URL}/api/menu`, {
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to load menu");
-      }
-
-      const data = await response.json();
-
-      // Convert PostgreSQL fields to the format used by the kiosk.
-      const formattedMenu = data.items
-        .filter((item) => item.availability)
-        .map((item) => ({
-          id: item.menu_id,
-          name: item.item_name,
-          category: item.category,
-          price: Number(item.price),
-          active: item.availability,
-        }));
-
-      setMenu(formattedMenu);
-
-      setCategory((current) =>
-        formattedMenu.some((item) => item.category === current)
-          ? current
-          : formattedMenu[0]?.category ?? ""
-      );
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        console.error("Menu API error:", error);
-        setMenuError("Unable to load menu. Please try again.");
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-      }
-    }
-  }
-
-  fetchMenu();
-
-  return () => controller.abort();
-}, []);
-
-
+    return () => controller.abort();
+  }, []);
 
   const [customizing, setCustomizing] = useState(null); // drink being customized
   const [cart, setCart] = useState([]);
-  const [reviewing, setReviewing] = useState(false); //showing the order review step
-  const [confirmation, setConfirmation] = useState(null); //the placed order, shown after checkout
+  const [reviewing, setReviewing] = useState(false); // showing the order review step
+  const [confirmation, setConfirmation] = useState(null); // the placed order, shown after checkout
   const [showReceipt, setShowReceipt] = useState(false);
-  const user = useCurrentUser(); //logged-in customer, if any
+  const user = useCurrentUser(); // signed-in employee, if any (their name goes on the receipt)
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [quizOpen, setQuizOpen] = useState(false);
@@ -877,33 +881,33 @@ useEffect(() => {
             const imagePath = DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)];
 
             return (
-<div key={drink.id} className="drink-card-wrapper">
-  <button
-    type="button"
-    className="drink-card"
-    onClick={() => openCustomization(drink)}
-  >
-    <div className="drink-image-container">
-      {imagePath ? (
-        <img
-          src={imagePath}
-          alt={t(drink.name)}
-          className="drink-image"
-          loading="lazy"
-        />
-      ) : (
-        <div className="drink-image-placeholder" aria-hidden="true">
-          🧋
-        </div>
-      )}
-    </div>
+              <div key={drink.id} className="drink-card-wrapper">
+                <button
+                  type="button"
+                  className="drink-card"
+                  onClick={() => openCustomization(drink)}
+                >
+                  <div className="drink-image-container">
+                    {imagePath ? (
+                      <img
+                        src={imagePath}
+                        alt={t(drink.name)}
+                        className="drink-image"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="drink-image-placeholder" aria-hidden="true">
+                        🧋
+                      </div>
+                    )}
+                  </div>
 
-    <div className="drink-card-info">
-      <span className="drink-name">{t(drink.name)}</span>
-      <span className="drink-price">{money(drink.price)}</span>
-    </div>
-  </button>
-</div>
+                  <div className="drink-card-info">
+                    <span className="drink-name">{t(drink.name)}</span>
+                    <span className="drink-price">{money(drink.price)}</span>
+                  </div>
+                </button>
+              </div>
             );
           })}
 
@@ -968,15 +972,15 @@ useEffect(() => {
       </div>
 
       {customizing && (
-  <CustomizeDialog
-    drink={customizing}
-    onAdd={addToCart}
-    onCancel={cancelCustomization}
-    initialSugar={quizCustomization?.initialSugar}
-    initialToppings={quizCustomization?.initialToppings}
-    t={t}
-  />
-)}
+          <CustomizeDialog
+            drink={customizing}
+            onAdd={addToCart}
+            onCancel={cancelCustomization}
+            initialSugar={quizCustomization?.initialSugar}
+            initialToppings={quizCustomization?.initialToppings}
+            t={t}
+          />
+      )}
       {rewardsOverlays}
     </div>
   );

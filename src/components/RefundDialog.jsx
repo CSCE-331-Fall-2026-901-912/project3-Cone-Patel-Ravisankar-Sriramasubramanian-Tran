@@ -5,9 +5,12 @@ import "./RefundDialog.css";
 
 const REASONS = ["Customer request", "Wrong order", "Quality issue", "Long wait time", "Other"];
 
-// SCRUM-41: Manager window for cancelling or refunding one order.
-// Cancel = order not made yet, full refund, removed from the kitchen.
-// Refund = order already made, full or partial refund.
+/**
+ * SCRUM-41: Manager window for cancelling or refunding one order.
+ * Cancel = order not made yet, full refund, removed from the kitchen.
+ * Refund = order already made, full or partial refund.
+ * @param {{ order: object, onClose: () => void, onDone: (refund: object) => void }} props
+ */
 export default function RefundDialog({ order, onClose, onDone }) {
   const alreadyMade = order.status === "ready";
   const [type, setType] = useState(alreadyMade ? "refund" : "cancellation");

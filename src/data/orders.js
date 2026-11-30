@@ -1,5 +1,20 @@
 // Database-backed orders shared by the Kiosk, Cashier, Kitchen, and Manager.
+// The backend is the source of truth; the latest GET /api/pos/orders response
+// is cached in localStorage (see store.js) so every screen reads the same list.
 import { load, save } from "./store.js";
+
+/**
+ * @typedef {object} CartItem One line of a cart; also the shape of order.items.
+ * @property {string} [cartId] Client-side key (carts only).
+ * @property {number} drinkId menu_id
+ * @property {string} name
+ * @property {number} basePrice Dollars, for one drink.
+ * @property {{ label: string, extra: number }} size
+ * @property {string} sugar e.g. "50%".
+ * @property {string} ice e.g. "Less Ice".
+ * @property {{ name: string, price: number }[]} toppings
+ * @property {number} quantity
+ */
 
 const KEY = "pos_db_orders";
 export const ORDER_KEYS = [KEY];
@@ -9,11 +24,22 @@ function readAll() {
   return load(KEY, []);
 }
 
+/**
+ * Pre-tax price of a cart line, including size and toppings.
+ * @param {CartItem} item
+ * @returns {number} Dollars.
+ */
 export function itemPrice(item) {
   const toppings = item.toppings.reduce((sum, t) => sum + t.price, 0);
   return (item.basePrice + item.size.extra + toppings) * item.quantity;
 }
 
+/**
+ * Estimated totals for the cart. The server rounds tax per line, so its total
+ * can differ by a cent; receipts use the server's numbers.
+ * @param {CartItem[]} items
+ * @returns {{ subtotal: number, tax: number, total: number }}
+ */
 export function orderTotals(items) {
   const subtotal = items.reduce((sum, i) => sum + itemPrice(i), 0);
   const tax = subtotal * TAX_RATE;
@@ -24,6 +50,11 @@ export function orderTotals(items) {
 // creates a fake local order. Local storage is only a view cache for other tabs.
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
+/**
+ * Fetches recent orders and updates the cache (App.jsx calls this every 5 s).
+ * @returns {Promise<object[]>}
+ * @throws {Error} When the request fails.
+ */
 export async function refreshOrders() {
   const response = await fetch(`${API_URL}/api/pos/orders`, { cache: "no-store" });
   const data = await response.json().catch(() => ({}));
@@ -32,8 +63,19 @@ export async function refreshOrders() {
   return data.orders;
 }
 
-// rewards (kiosk only, optional): { token, requestKey, redeemPoints } for a
-// signed-in rewards customer. The server decides the discount and points.
+/**
+ * POST /api/pos/orders, then refreshes the shared order list.
+ * @param {CartItem[]} items
+ * @param {object} options
+ * @param {"Kiosk"|"Cashier"} options.source
+ * @param {string|null} [options.employee]
+ * @param {"Card"|"Cash"} [options.payment]
+ * @param {{ token: string, requestKey: string, redeemPoints: number } | null} [options.rewards]
+ *   Kiosk only, for a signed-in rewards customer. The server decides the
+ *   discount and points.
+ * @returns {Promise<object>} { number, orderIds, subtotal, discount, tax, total, rewards? }
+ * @throws {Error} With `status` and `code` from the server when the order is refused.
+ */
 export async function placeOrder(items, { source, employee = null, payment = "Card", rewards = null }) {
   const headers = { "Content-Type": "application/json" };
   if (rewards) headers.Authorization = `Bearer ${rewards.token}`;
@@ -83,7 +125,12 @@ export function getCompletedOrders() {
     .sort((a, b) => (b.completedAt ?? b.placedAt) - (a.completedAt ?? a.placedAt));
 }
 
-// Persist kitchen changes so every browser sees the same status.
+/**
+ * Saves a kitchen status change on the server (kept in server memory, not the
+ * database) and refreshes the list. Shows an alert instead of throwing.
+ * @param {number} number Order number.
+ * @param {"new"|"in-progress"|"ready"} status
+ */
 export async function updateStatus(number, status) {
   try {
   const response = await fetch(`${API_URL}/api/pos/orders/${number}/status`, {
@@ -105,8 +152,13 @@ export function netTotal(order) {
   return Math.max(0, (Number(order.total) || 0) - (order.refund?.amount || 0));
 }
 
-// SCRUM-41: Manager cancels an order (full refund) or refunds part/all of it.
-// POST /api/refunds - manager login required.
+/**
+ * SCRUM-41: Manager cancels an order (full refund) or refunds part/all of it.
+ * POST /api/refunds (manager login required), then refreshes the order list.
+ * @param {{ orderId: number, type: "cancellation"|"refund", amount?: number, reason: string }} refund
+ * @returns {Promise<object>} The saved refund.
+ * @throws {Error} With the server's message.
+ */
 export async function refundOrder({ orderId, type, amount, reason }) {
   const response = await fetch(`${API_URL}/api/refunds`, {
     method: "POST",

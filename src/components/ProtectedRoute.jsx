@@ -4,6 +4,12 @@ import { Navigate, useLocation } from "react-router-dom";
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:3001";
 
+/**
+ * Shows `children` only to a signed-in employee whose role is allowed, and
+ * otherwise sends them back to the Portal Hub. This only hides screens; the
+ * backend enforces access on every API call.
+ * @param {{ allowedRoles: string[], children: import("react").ReactNode }} props
+ */
 export default function ProtectedRoute({ allowedRoles, children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);

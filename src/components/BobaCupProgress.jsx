@@ -1,7 +1,14 @@
 import { useId } from "react";
 
-// Boba cup that fills with milk tea as the customer nears their next reward.
-// progress comes from the server: { nextPoints, nextDiscount, pointsToNext, fraction }.
+/**
+ * Boba cup that fills with milk tea as the customer nears their next reward.
+ * @param {object} props
+ * @param {number} props.points Current balance.
+ * @param {{ nextPoints: number|null, nextDiscount: number|null, pointsToNext: number,
+ *   fraction: number }} props.progress From the server (rewardProgress).
+ * @param {number} [props.size] Width in pixels.
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ */
 export default function BobaCupProgress({ points, progress, size = 96, t = (text) => text }) {
   const clipId = useId();
   const fraction = Math.max(0, Math.min(1, progress?.fraction ?? 0));

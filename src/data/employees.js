@@ -1,4 +1,5 @@
-// Employees. Future: GET/POST/PATCH /api/employees backed by the employee table.
+// Browser-local sample employees from the early prototype. Not imported anywhere:
+// employees now come from the database through employeesApi.js.
 import { load, save } from "./store.js";
 
 const KEY = "pos_employees";

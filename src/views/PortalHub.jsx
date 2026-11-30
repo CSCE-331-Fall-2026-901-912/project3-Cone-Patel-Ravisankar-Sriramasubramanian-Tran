@@ -30,6 +30,11 @@ const ACCESS = {
   "/kiosk": ["manager", "cashier", "kitchen", "unassigned"],
 };
 
+/**
+ * Landing page: employee Google sign-in and links to each view. The kiosk is
+ * open to everyone; other views the signed-in role can't open are shown locked
+ * (see ACCESS). The routes are also protected in App.jsx and on the server.
+ */
 export default function PortalHub() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -74,14 +79,14 @@ export default function PortalHub() {
   return (
     <main className="hub">
       <div className="hub-heading">
-      
+
 
       <p className="hub-eyebrow">WELCOME TO</p>
       <h1>{SHOP_NAME}</h1>
       <p className="hub-tagline">The best boba heaven in College Station</p>
       <p className="hub-team">by Squad 33 - The Actors</p>
       <span className="hub-sparkle">✳</span>
-      
+
     </div>
       <p className="hub-sub">Choose a view to open.</p>
       <nav aria-label="Interface views">

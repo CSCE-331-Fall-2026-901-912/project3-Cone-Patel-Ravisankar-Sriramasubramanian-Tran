@@ -4,7 +4,10 @@ import "./Weather.css";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 const REFRESH_MS = 15 * 60 * 1000;
 
-// Loads GET /api/weather and refreshes it every 15 minutes.
+/**
+ * Loads GET /api/weather and refreshes it every 15 minutes.
+ * @returns {{ weather: object|null, error: string }}
+ */
 function useWeather() {
   const [weather, setWeather] = useState(null);
   const [error, setError] = useState("");
@@ -37,8 +40,11 @@ function useWeather() {
   return { weather, error };
 }
 
-// Kiosk banner: current weather plus a drink suggestion.
-// Hides itself if the weather can't be loaded so customers never see an error.
+/**
+ * Kiosk banner: current weather plus a drink suggestion.
+ * Hides itself if the weather can't be loaded so customers never see an error.
+ * @param {{ t?: (text: string) => string }} props
+ */
 export function WeatherBanner({ t = (text) => text }) {
   const { weather } = useWeather();
   if (!weather) return null;

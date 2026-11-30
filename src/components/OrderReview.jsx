@@ -5,8 +5,22 @@ import { itemSummary } from "./CustomizeDialog.jsx";
 import { rewardChoices, rewardsEstimate } from "../data/rewards.js";
 import "./OrderReview.css";
 
-// Full-screen review step the kiosk shows between "Review Order" and placing it.
-// Customers can change quantities, remove drinks, go back to add more, or confirm.
+/**
+ * Full-screen review step the kiosk shows between "Review Order" and placing it.
+ * Customers can change quantities, remove drinks, go back to add more, or confirm.
+ * @param {object} props
+ * @param {import("../data/orders.js").CartItem[]} props.cart
+ * @param {(cartId: string, quantity: number) => void} props.onChangeQuantity
+ * @param {(cartId: string) => void} props.onRemove
+ * @param {() => void} props.onBack
+ * @param {() => void} props.onConfirm Places the order.
+ * @param {boolean} [props.submitting]
+ * @param {string} [props.submitError]
+ * @param {{ account: object|null, redeemPoints: number, onChooseReward: (points: number) => void,
+ *   onSignIn: (() => void)|null } | null} [props.rewards] Signed-in rewards customer and
+ *   reward choice. Totals are previews; the server decides the final discount.
+ * @param {(text: string) => string} [props.t] Kiosk translator.
+ */
 export default function OrderReview({
   cart,
   onChangeQuantity,

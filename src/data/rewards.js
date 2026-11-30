@@ -11,6 +11,12 @@ export const REWARD_TIERS = [
   { points: 500, discount: 5 },
 ];
 
+/**
+ * Request to /api/rewards with an optional rewards bearer token (never cookies).
+ * @returns {Promise<any>}
+ * @throws {Error} With the server's message plus `status`, `code`, `retryAfter`
+ *   (seconds) and `attemptsLeft` when present; `code` is "network" when offline.
+ */
 async function request(path, { method = "GET", body, token, keepalive } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;

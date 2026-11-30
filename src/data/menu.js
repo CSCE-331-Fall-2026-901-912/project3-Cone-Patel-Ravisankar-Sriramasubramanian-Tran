@@ -1,8 +1,10 @@
 // Shared menu constants. Drinks themselves come from the PostgreSQL menu table
 // (see api.js and menuApi.js).
 
-export const SHOP_NAME = "Boba Bliss"; // TODO: swap in our team's imaginary vendor name
+export const SHOP_NAME = "Boba Bliss";
 
+// Customization options and prices (dollars). The server prices orders itself,
+// so these must match server/routes/pos.js.
 export const SIZES = [
   { label: "Regular", extra: 0 },
   { label: "Large", extra: 0.75 },

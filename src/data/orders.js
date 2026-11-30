@@ -32,15 +32,27 @@ export async function refreshOrders() {
   return data.orders;
 }
 
-export async function placeOrder(items, { source, employee = null, payment = "Card" }) {
+// rewards (kiosk only, optional): { token, requestKey, redeemPoints } for a
+// signed-in rewards customer. The server decides the discount and points.
+export async function placeOrder(items, { source, employee = null, payment = "Card", rewards = null }) {
+  const headers = { "Content-Type": "application/json" };
+  if (rewards) headers.Authorization = `Bearer ${rewards.token}`;
   const response = await fetch(`${API_URL}/api/pos/orders`, {
     method: "POST",
     credentials: "include", // cashier orders are tied to the logged-in employee
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, source, employee, payment }),
+    headers,
+    body: JSON.stringify({
+      items, source, employee, payment,
+      ...(rewards && { rewards: { requestKey: rewards.requestKey, redeemPoints: rewards.redeemPoints } }),
+    }),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "Unable to submit order");
+  if (!response.ok) {
+    const error = new Error(result.error || "Unable to submit order");
+    error.status = response.status;
+    error.code = result.code;
+    throw error;
+  }
   await refreshOrders().catch((error) => console.warn("Order saved; list refresh failed:", error));
   return result;
 }

@@ -161,6 +161,11 @@ function Reports() {
     (sum, o) => sum + (Number(o.tax) || 0), 0
   );
 
+  // Customer rewards discounts (taken off before tax).
+  const discounts = dailyOrders.reduce(
+    (sum, o) => sum + (Number(o.discount) || 0), 0
+  );
+
   const itemsSold = dailyOrders.reduce(
     (sum, o) =>
       sum + o.items.reduce(
@@ -285,6 +290,12 @@ function Reports() {
                 <td>Subtotal before tax</td>
                 <td className="num">{money(subtotal)}</td>
               </tr>
+              {discounts > 0 && (
+                <tr>
+                  <td>Rewards discounts</td>
+                  <td className="num">−{money(discounts)}</td>
+                </tr>
+              )}
               <tr>
                 <td>Tax collected</td>
                 <td className="num">{money(tax)}</td>

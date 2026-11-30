@@ -43,11 +43,26 @@ export default function Receipt({ order, onClose }) {
         </ul>
 
         <div className="receipt-row"><span>Subtotal</span><span>{money(order.subtotal)}</span></div>
+        {order.discount > 0 && (
+          <div className="receipt-row">
+            <span>Reward ({order.rewards?.pointsRedeemed} pts)</span><span>−{money(order.discount)}</span>
+          </div>
+        )}
         <div className="receipt-row">
           <span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span><span>{money(order.tax)}</span>
         </div>
         <div className="receipt-row receipt-total"><span>Total</span><span>{money(order.total)}</span></div>
         <p className="muted small">Paid by {order.payment}</p>
+        {order.rewards && (
+          <div className="receipt-rewards muted small">
+            <div className="receipt-row"><span>Rewards member</span><span>{order.rewards.maskedEmail}</span></div>
+            <div className="receipt-row"><span>Points earned</span><span>+{order.rewards.pointsEarned}</span></div>
+            {order.rewards.pointsRedeemed > 0 && (
+              <div className="receipt-row"><span>Points redeemed</span><span>−{order.rewards.pointsRedeemed}</span></div>
+            )}
+            <div className="receipt-row"><span>Points balance</span><span>{order.rewards.balance}</span></div>
+          </div>
+        )}
 
         <div className="dialog-actions">
           <button className="btn" onClick={() => window.print()}>Print</button>

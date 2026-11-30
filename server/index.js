@@ -13,6 +13,7 @@ import imagesRouter from "./routes/images.js";
 import translateRouter from "./routes/translate.js";
 import shiftsRouter from "./routes/shifts.js";
 import menuRouter from "./routes/menu.js";
+import rewardsRouter from "./routes/rewards.js";
 
 import assistantRouter from "./routes/assistant.js";
 import weatherRouter from "./routes/weather.js";
@@ -140,6 +141,12 @@ app.use("/api/menu", (req, res, next) =>
 );
 app.use("/api/menu", menuRouter);
 app.use("/api/refunds", refundsRouter);
+// Customer rewards (kiosk email sign-in). Separate from employee Google sign-in.
+// Requests that send emails or sign in must come from the frontend origin.
+app.use("/api/rewards", (req, res, next) =>
+  req.method === "GET" ? next() : requireTrustedOrigin(req, res, next)
+);
+app.use("/api/rewards", rewardsRouter);
 
 app.get("/", (req, res) => {
   res.send(`

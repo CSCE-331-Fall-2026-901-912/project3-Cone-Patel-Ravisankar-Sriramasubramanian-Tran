@@ -1,0 +1,347 @@
+// Customer rewards data (server/sql/customer_rewards.sql).
+// Loyalty sign-in is separate from employee Google sign-in: a verified customer
+// gets a random bearer token that the kiosk keeps only in memory. The database
+// stores only the token's SHA-256 hash.
+import { createHash, randomBytes } from "node:crypto";
+import { pool } from "../db.js";
+import { maskEmail } from "./email.js";
+import { checkEmailCode } from "./emailCodes.js";
+import {
+  POINTS_PER_DOLLAR, REWARD_TIERS, RewardsError, findTier, planRewards,
+  refundAdjustment, rewardOptions, rewardProgress,
+} from "./rewardsMath.js";
+
+export const SESSION_MINUTES = 15;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TABLES = [
+  "rewards_customer", "rewards_email_code", "rewards_session", "rewards_checkout",
+  "rewards_order_line", "rewards_transaction",
+];
+
+// Until the migration is applied, rewards are reported as unavailable and
+// guest ordering works exactly as before.
+let tablesReady = false;
+let lastTableCheck = 0;
+export async function rewardsTablesReady(client = pool) {
+  if (tablesReady) return true;
+  if (Date.now() - lastTableCheck < 30000 && lastTableCheck !== 0) return false;
+  const result = await client.query(
+    "SELECT bool_and(to_regclass('public.' || name) IS NOT NULL) AS ready FROM unnest($1::text[]) AS name",
+    [TABLES]
+  );
+  lastTableCheck = Date.now();
+  tablesReady = result.rows[0].ready === true;
+  return tablesReady;
+}
+
+// For tests that create the tables mid-run.
+export function resetRewardsTablesCheck() {
+  tablesReady = false;
+  lastTableCheck = 0;
+}
+
+export function unavailableError() {
+  return new RewardsError("Rewards are unavailable right now. You can still order as a guest.", 503, "rewards_unavailable");
+}
+
+function hashToken(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+// "Authorization: Bearer <token>" -> token, or null.
+export function readBearerToken(req) {
+  const match = /^Bearer (\S+)$/.exec(req.get("Authorization") || "");
+  return match && TOKEN_PATTERN.test(match[1]) ? match[1] : null;
+}
+
+function sessionEnded() {
+  return new RewardsError(
+    "Your rewards sign-in has ended. Sign in again or check out as a guest.",
+    401,
+    "rewards_session_ended"
+  );
+}
+
+// Checks an emailed code and, if it's right, signs in to (or creates) the
+// account for that email, all in one transaction. Returns { result, ... }:
+// result "approved" also has token, expiresAt, isNew and account.
+export async function verifyCodeAndSignIn(email, code) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const check = await checkEmailCode(client, email, code);
+    if (check.result !== "approved") {
+      // Save the used-up attempt (or expired code) before answering.
+      await client.query("COMMIT");
+      return check;
+    }
+
+    const customer = await client.query(
+      `INSERT INTO rewards_customer (email)
+       VALUES ($1)
+       ON CONFLICT (email) DO UPDATE SET last_verified_at = CURRENT_TIMESTAMP
+       RETURNING customer_id, (xmax = 0) AS is_new`,
+      [email]
+    );
+    const { customer_id: customerId, is_new: isNew } = customer.rows[0];
+
+    const token = randomBytes(32).toString("base64url");
+    const session = await client.query(
+      `INSERT INTO rewards_session (customer_id, token_hash, expires_at)
+       VALUES ($1, $2, CURRENT_TIMESTAMP + make_interval(mins => $3))
+       RETURNING expires_at`,
+      [customerId, hashToken(token), SESSION_MINUTES]
+    );
+    // Housekeeping: forget sessions that ended over a day ago.
+    await client.query(
+      "DELETE FROM rewards_session WHERE expires_at < CURRENT_TIMESTAMP - INTERVAL '1 day'"
+    );
+    const account = await loadAccount(client, customerId);
+    await client.query("COMMIT");
+    return { result: "approved", token, expiresAt: new Date(session.rows[0].expires_at).getTime(), isNew, account };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// The signed-in customer's id, or a 401 if the token is missing/ended.
+export async function findActiveCustomer(token, client = pool) {
+  if (!token) throw sessionEnded();
+  const result = await client.query(
+    `SELECT customer_id, expires_at
+     FROM rewards_session
+     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
+    [hashToken(token)]
+  );
+  if (!result.rowCount) throw sessionEnded();
+  return { customerId: result.rows[0].customer_id, expiresAt: new Date(result.rows[0].expires_at).getTime() };
+}
+
+export async function revokeSession(token) {
+  if (!token) return;
+  await pool.query(
+    "UPDATE rewards_session SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = $1 AND revoked_at IS NULL",
+    [hashToken(token)]
+  );
+}
+
+function toAccount(row, history) {
+  const points = Number(row.points_balance);
+  return {
+    maskedEmail: maskEmail(row.email),
+    points,
+    pointsPerDollar: POINTS_PER_DOLLAR,
+    rewards: rewardOptions(points).map(({ points: cost, discount, enoughPoints }) => ({
+      points: cost, discount, available: enoughPoints,
+    })),
+    progress: rewardProgress(points),
+    history: history.map((entry) => ({
+      type: entry.type,
+      points: Number(entry.points),
+      createdAt: new Date(entry.created_at).getTime(),
+    })),
+  };
+}
+
+export async function loadAccount(client, customerId) {
+  const customer = await client.query(
+    "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1",
+    [customerId]
+  );
+  if (!customer.rowCount) throw sessionEnded();
+  const history = await client.query(
+    `SELECT type, points, created_at FROM rewards_transaction
+     WHERE customer_id = $1 ORDER BY created_at DESC, transaction_id DESC LIMIT 5`,
+    [customerId]
+  );
+  return toAccount(customer.rows[0], history.rows);
+}
+
+/* ---------- Checkout (called inside routes/pos.js's order transaction) ---------- */
+
+// Reads { rewards: { requestKey, redeemPoints } } and the bearer token.
+export function readRewardsCheckout(req, source) {
+  const { requestKey, redeemPoints = 0 } = req.body.rewards || {};
+  if (source !== "Kiosk") throw new RewardsError("Rewards can only be used at the kiosk");
+  if (typeof requestKey !== "string" || !UUID_PATTERN.test(requestKey)) {
+    throw new RewardsError("Invalid checkout request");
+  }
+  if (redeemPoints !== 0 && !findTier(redeemPoints)) throw new RewardsError("Choose a valid reward");
+  const token = readBearerToken(req);
+  if (!token) throw sessionEnded();
+  return { token, requestKey: requestKey.toLowerCase(), redeemPoints };
+}
+
+// Locks the session and customer rows so concurrent checkouts can't spend or
+// earn the same points twice. Returns { replay } for a retried checkout.
+export async function beginRewardsCheckout(client, { token, requestKey, redeemPoints }) {
+  if (!(await rewardsTablesReady(client))) throw unavailableError();
+
+  const session = await client.query(
+    `SELECT session_id, customer_id,
+            (revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP) AS active
+     FROM rewards_session WHERE token_hash = $1 FOR UPDATE`,
+    [hashToken(token)]
+  );
+  if (!session.rowCount) throw sessionEnded();
+  const { session_id: sessionId, customer_id: customerId, active } = session.rows[0];
+
+  // Same checkout sent again (double tap, retry after a lost response).
+  const previous = await client.query(
+    "SELECT customer_id, response_json FROM rewards_checkout WHERE request_key = $1",
+    [requestKey]
+  );
+  if (previous.rowCount) {
+    if (previous.rows[0].customer_id !== customerId) {
+      throw new RewardsError("Invalid checkout request", 409, "duplicate_checkout");
+    }
+    return { replay: { ...previous.rows[0].response_json, duplicate: true } };
+  }
+  if (!active) throw sessionEnded();
+
+  const customer = await client.query(
+    "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1 FOR UPDATE",
+    [customerId]
+  );
+  if (!customer.rowCount) throw sessionEnded();
+
+  return {
+    sessionId,
+    customerId,
+    requestKey,
+    redeemPoints,
+    balance: Number(customer.rows[0].points_balance),
+    email: customer.rows[0].email,
+  };
+}
+
+export function planCheckout(context, lineSubtotals) {
+  return planRewards(lineSubtotals, context.redeemPoints, context.balance);
+}
+
+// Saves the points for a checkout whose orders/sale rows were just inserted,
+// and ends the kiosk sign-in. `response` is the checkout result without rewards.
+export async function finishRewardsCheckout(client, context, plan, orderIds, response) {
+  const balanceAfterRedeem = context.balance - plan.pointsRedeemed;
+  const balance = balanceAfterRedeem + plan.pointsEarned;
+  const rewards = {
+    maskedEmail: maskEmail(context.email),
+    pointsEarned: plan.pointsEarned,
+    pointsRedeemed: plan.pointsRedeemed,
+    discount: plan.discountCents / 100,
+    previousBalance: context.balance,
+    balance,
+    progress: rewardProgress(balance),
+  };
+  const fullResponse = { ...response, rewards };
+
+  const checkout = await client.query(
+    `INSERT INTO rewards_checkout
+       (customer_id, request_key, subtotal_cents, discount_cents, points_earned, points_redeemed, response_json)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING checkout_id`,
+    [context.customerId, context.requestKey, plan.subtotalCents, plan.discountCents,
+      plan.pointsEarned, plan.pointsRedeemed, JSON.stringify(fullResponse)]
+  );
+  const checkoutId = checkout.rows[0].checkout_id;
+
+  await client.query(
+    `INSERT INTO rewards_order_line
+       (order_id, checkout_id, subtotal_cents, discount_cents, points_earned, points_redeemed)
+     SELECT * FROM unnest($1::int[], $2::int[], $3::int[], $4::int[], $5::int[], $6::int[])`,
+    [orderIds, orderIds.map(() => checkoutId), ...["subtotalCents", "discountCents", "pointsEarned", "pointsRedeemed"]
+      .map((field) => plan.lines.map((line) => line[field]))]
+  );
+
+  if (plan.pointsRedeemed > 0) {
+    await client.query(
+      `INSERT INTO rewards_transaction (customer_id, type, points, balance_after, checkout_id)
+       VALUES ($1, 'redeem', $2, $3, $4)`,
+      [context.customerId, -plan.pointsRedeemed, balanceAfterRedeem, checkoutId]
+    );
+  }
+  if (plan.pointsEarned > 0) {
+    await client.query(
+      `INSERT INTO rewards_transaction (customer_id, type, points, balance_after, checkout_id)
+       VALUES ($1, 'earn', $2, $3, $4)`,
+      [context.customerId, plan.pointsEarned, balance, checkoutId]
+    );
+  }
+  await client.query(
+    "UPDATE rewards_customer SET points_balance = $1 WHERE customer_id = $2",
+    [balance, context.customerId]
+  );
+  // Completing an order ends the sign-in so the next customer can't use it.
+  await client.query(
+    "UPDATE rewards_session SET revoked_at = CURRENT_TIMESTAMP WHERE session_id = $1",
+    [context.sessionId]
+  );
+  return fullResponse;
+}
+
+// Discounts for the orders feed (routes/pos.js). Map of order_id -> cents.
+export async function getDiscountsForOrders(orderIds) {
+  if (orderIds.length === 0 || !(await rewardsTablesReady())) return new Map();
+  const result = await pool.query(
+    "SELECT order_id, discount_cents FROM rewards_order_line WHERE order_id = ANY($1::int[]) AND discount_cents > 0",
+    [orderIds]
+  );
+  return new Map(result.rows.map((row) => [Number(row.order_id), Number(row.discount_cents)]));
+}
+
+/* ---------- Refunds (called inside routes/refunds.js's transaction) ---------- */
+
+// Takes back the points a cancelled/refunded line earned and gives back the
+// points it redeemed. order_refund allows one refund per line and the unique
+// index on (refund_id, type) stops a second adjustment.
+// The balance never goes below 0 (points already spent elsewhere aren't clawed back).
+export async function applyRefundToRewards(client, { orderId, refundId, type, refundCents, paidCents }) {
+  if (!(await rewardsTablesReady(client))) return null;
+  const line = await client.query(
+    `SELECT l.points_earned, l.points_redeemed, c.customer_id, c.checkout_id
+     FROM rewards_order_line l
+     JOIN rewards_checkout c ON c.checkout_id = l.checkout_id
+     WHERE l.order_id = $1`,
+    [orderId]
+  );
+  if (!line.rowCount) return null;
+  const row = line.rows[0];
+  const { reversePoints, restorePoints } = refundAdjustment({
+    pointsEarned: row.points_earned, pointsRedeemed: row.points_redeemed, refundCents, paidCents, type,
+  });
+
+  const customer = await client.query(
+    "SELECT points_balance FROM rewards_customer WHERE customer_id = $1 FOR UPDATE",
+    [row.customer_id]
+  );
+  let balance = Number(customer.rows[0].points_balance);
+
+  if (restorePoints > 0) {
+    balance += restorePoints;
+    await client.query(
+      `INSERT INTO rewards_transaction (customer_id, type, points, balance_after, checkout_id, refund_id)
+       VALUES ($1, 'redeem_restore', $2, $3, $4, $5)`,
+      [row.customer_id, restorePoints, balance, row.checkout_id, refundId]
+    );
+  }
+  const reversed = Math.min(reversePoints, balance);
+  if (reversed > 0) {
+    balance -= reversed;
+    await client.query(
+      `INSERT INTO rewards_transaction (customer_id, type, points, balance_after, checkout_id, refund_id)
+       VALUES ($1, 'earn_reversal', $2, $3, $4, $5)`,
+      [row.customer_id, -reversed, balance, row.checkout_id, refundId]
+    );
+  }
+  await client.query(
+    "UPDATE rewards_customer SET points_balance = $1 WHERE customer_id = $2",
+    [balance, row.customer_id]
+  );
+  return { pointsReversed: reversed, pointsRestored: restorePoints };
+}
+
+export { REWARD_TIERS, POINTS_PER_DOLLAR };

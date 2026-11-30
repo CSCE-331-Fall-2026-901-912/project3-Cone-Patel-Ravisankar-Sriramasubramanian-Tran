@@ -9,6 +9,15 @@ import Receipt from "../components/Receipt.jsx";
 import { useCurrentUser } from "../data/auth.js";
 import { WeatherBanner } from "../components/Weather.jsx";
 import { FLAVOR_PREFERENCES } from "../data/drinkRecommendations.js";
+import RewardsSignIn from "../components/RewardsSignIn.jsx";
+import RewardsPanel from "../components/RewardsPanel.jsx";
+import BobaCupProgress from "../components/BobaCupProgress.jsx";
+import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
+
+// Signed-in rewards customers are signed out after this much inactivity
+// (a warning shows first), so the next customer can't use their account.
+const IDLE_MS = 60 * 1000;
+const IDLE_WARNING_SECONDS = 15;
 
 const DRINK_IMAGES = {
   "Classic Black Tea": "/images/classic-black-tea.png",
@@ -171,6 +180,80 @@ useEffect(() => {
     "Decrease quantity of",
     "Increase quantity of",
     "Order total",
+    "Submitting…",
+
+    // Rewards
+    "Boba Bliss Rewards",
+    "Your rewards",
+    "Sign in with email",
+    "Sign in for rewards",
+    "Sign out",
+    "Earn",
+    "points per $1 and get up to $5 off.",
+    "Rewards sign-in is unavailable right now. You can still order as a guest.",
+    "Choose a reward when you review your order.",
+    "points",
+    "pts",
+    "off",
+    "available",
+    "more points to",
+    "You can use the biggest reward!",
+    "Enter your email to earn",
+    "points for every $1. We'll email you a code to sign in.",
+    "Email address",
+    "Email endings",
+    "Continue as guest",
+    "Sending…",
+    "Wait",
+    "Email me a code",
+    "We only use your email for rewards sign-in codes.",
+    "Enter your code",
+    "We emailed a 6-digit code to",
+    "Didn't receive your code? Check your spam or junk folder.",
+    "Code expires in",
+    "This code has expired. Request a new code.",
+    "Verification code",
+    "Checking…",
+    "Resend code in",
+    "Resend code",
+    "Change email",
+    "You're enrolled!",
+    "Welcome back!",
+    "Your Boba Bliss Rewards account is ready. You'll earn",
+    "points for every $1 on this order.",
+    "You have",
+    "points.",
+    "Start ordering",
+    "Number pad",
+    "Delete",
+    "Tries left:",
+    "Enter a valid email address",
+    "Please wait before requesting another code.",
+    "Too many codes were requested for this email. Try again later.",
+    "We can't send more codes right now. Please try again later.",
+    "Too many requests from this kiosk. Please wait a moment.",
+    "Email sign-in is unavailable right now. You can still order as a guest.",
+    "Enter the 6-digit code from the email",
+    "That code isn't right. Check the email and try again.",
+    "That code has expired or was already used. Request a new code.",
+    "Too many tries. Request a new code to try again.",
+    "Can't reach the server. Check the connection and try again.",
+    "Use a reward",
+    "No reward this time",
+    "Not enough points",
+    "Order subtotal must be more than the reward",
+    "Reward",
+    "You'll earn about",
+    "points on this order.",
+    "Points earned",
+    "Points redeemed",
+    "New balance",
+    "Your rewards sign-in ended. Sign in again or place the order as a guest.",
+    "Are you still there?",
+    "For your privacy, we'll sign you out of rewards in",
+    "seconds.",
+    "I'm still here",
+    "You were signed out of rewards.",
 
     // Weather banner
     "Today's weather",
@@ -365,7 +448,120 @@ useEffect(() => {
     }
   }, [quizOpen]);
 
+  // Customer rewards. The sign-in token is kept only in memory.
+  const [rewardsStatus, setRewardsStatus] = useState(null);
+  const [rewardsSession, setRewardsSession] = useState(null); // { token, expiresAt, account }
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [rewardsNotice, setRewardsNotice] = useState("");
+  const [idleCountdown, setIdleCountdown] = useState(null);
+  const tokenRef = useRef(null);
+  const checkoutKeyRef = useRef(null);
+
+  useEffect(() => {
+    fetchRewardsStatus()
+      .then(setRewardsStatus)
+      .catch(() => setRewardsStatus({ rewardsAvailable: false, emailAvailable: false }));
+  }, []);
+
+  useEffect(() => {
+    tokenRef.current = rewardsSession?.token ?? null;
+  }, [rewardsSession]);
+
+  // Forget the customer: email, points and token. Ends the sign-in on the server.
+  function clearRewards({ notice = "", endOnServer = true } = {}) {
+    if (endOnServer && tokenRef.current) signOutRewards(tokenRef.current);
+    tokenRef.current = null;
+    checkoutKeyRef.current = null;
+    setRewardsSession(null);
+    setSignInOpen(false);
+    setRedeemPoints(0);
+    setRewardsNotice(notice);
+  }
+
+  // Leaving the kiosk or closing the page ends the sign-in too.
+  useEffect(() => {
+    const endSignIn = () => tokenRef.current && signOutRewards(tokenRef.current);
+    window.addEventListener("pagehide", endSignIn);
+    return () => {
+      window.removeEventListener("pagehide", endSignIn);
+      endSignIn();
+    };
+  }, []);
+
+  // The server ends sign-ins after 15 minutes; match it here.
+  useEffect(() => {
+    if (!rewardsSession) return undefined;
+    const timer = window.setTimeout(
+      () => clearRewards({ notice: "You were signed out of rewards.", endOnServer: false }),
+      Math.max(0, rewardsSession.expiresAt - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rewardsSession]);
+
+  // Inactivity: warn, then reset the kiosk for the next customer.
+  const rewardsActive = Boolean(rewardsSession || signInOpen || confirmation?.rewards);
+  useEffect(() => {
+    if (!rewardsActive) {
+      setIdleCountdown(null);
+      return undefined;
+    }
+    let timer;
+    const restart = () => {
+      window.clearTimeout(timer);
+      setIdleCountdown(null);
+      timer = window.setTimeout(() => setIdleCountdown(IDLE_WARNING_SECONDS), IDLE_MS);
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "wheel"];
+    events.forEach((name) => window.addEventListener(name, restart, { passive: true }));
+    restart();
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, restart));
+    };
+  }, [rewardsActive]);
+
+  useEffect(() => {
+    if (idleCountdown === null) return undefined;
+    if (idleCountdown <= 0) {
+      resetKiosk();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setIdleCountdown((n) => (n === null ? null : n - 1)), 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idleCountdown]);
+
+  // Back to a fresh kiosk home screen.
+  function resetKiosk() {
+    clearRewards();
+    setIdleCountdown(null);
+    setCart([]);
+    setReviewing(false);
+    setConfirmation(null);
+    setShowReceipt(false);
+    setCustomizing(null);
+    setQuizCustomization(null);
+    setQuizOpen(false);
+    setSubmitError("");
+  }
+
+  function handleSignedIn(session) {
+    setRewardsSession({ token: session.token, expiresAt: session.expiresAt, account: session.account });
+    setSignInOpen(false);
+    setRedeemPoints(0);
+    setRewardsNotice("");
+  }
+
   const { subtotal, tax, total } = orderTotals(cart);
+
+  // Drop a chosen reward that no longer fits the order (e.g. a drink was removed).
+  useEffect(() => {
+    if (!redeemPoints || !rewardsSession) return;
+    const choice = rewardChoices(rewardsSession.account.points, subtotal).find((c) => c.points === redeemPoints);
+    if (!choice?.enoughPoints || !choice?.fitsOrder) setRedeemPoints(0);
+  }, [subtotal, redeemPoints, rewardsSession]);
 
 
   // Search all categories when typing; otherwise show the selected category.
@@ -426,45 +622,100 @@ useEffect(() => {
     if (submitting || cart.length === 0) return;
     setSubmitting(true);
     setSubmitError("");
+    let rewards = null;
+    if (rewardsSession) {
+      // The same key is reused if this checkout is retried, so it can't count twice.
+      checkoutKeyRef.current ??= crypto.randomUUID();
+      rewards = { token: rewardsSession.token, requestKey: checkoutKeyRef.current, redeemPoints };
+    }
     try {
-      const result = await placeOrder(cart, { source: "Kiosk" });
+      const result = await placeOrder(cart, { source: "Kiosk", rewards });
       setConfirmation({ ...result, items: cart, payment: "Card", customerName: user?.name ?? null, placedAt: Date.now() });
       setShowReceipt(true);
       setCart([]);
       setReviewing(false);
+      // The server ended the rewards sign-in with this order.
+      if (rewards) clearRewards({ endOnServer: false });
     } catch (error) {
-      setSubmitError(`Order not submitted: ${error.message}`);
+      if (rewards && error.status === 401) {
+        clearRewards({ endOnServer: false });
+        setSubmitError(t("Your rewards sign-in ended. Sign in again or place the order as a guest."));
+      } else {
+        setSubmitError(`Order not submitted: ${t(error.message)}`);
+        if (rewards && error.status === 400) {
+          // Points may have changed; show the current balance.
+          fetchRewardsAccount(rewards.token)
+            .then(({ account }) => setRewardsSession((current) => current && { ...current, account }))
+            .catch(() => {});
+        }
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
+  const rewardsOverlays = (
+    <>
+      {signInOpen && (
+        <RewardsSignIn onSignedIn={handleSignedIn} onCancel={() => setSignInOpen(false)} t={t} />
+      )}
+      {idleCountdown !== null && (
+        <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rewards-idle-title">
+          <div className="dialog rewards-dialog rewards-idle">
+            <h2 id="rewards-idle-title">{t("Are you still there?")}</h2>
+            <p aria-live="polite">
+              {t("For your privacy, we'll sign you out of rewards in")} {idleCountdown} {t("seconds.")}
+            </p>
+            <div className="rewards-actions">
+              <button type="button" className="btn btn-primary btn-lg" autoFocus onClick={() => setIdleCountdown(null)}>
+                {t("I'm still here")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+  const canSignIn = Boolean(rewardsStatus?.rewardsAvailable && rewardsStatus?.emailAvailable);
+
   if (reviewing) {
     return (
-      <OrderReview
-        cart={cart}
-        onChangeQuantity={changeQuantity}
-        onRemove={removeFromCart}
-        onBack={() => setReviewing(false)}
-        onConfirm={checkout}
-        submitting={submitting}
-        submitError={submitError}
-        t={t}
-      />
+      <>
+        <OrderReview
+          cart={cart}
+          onChangeQuantity={changeQuantity}
+          onRemove={removeFromCart}
+          onBack={() => setReviewing(false)}
+          onConfirm={checkout}
+          submitting={submitting}
+          submitError={submitError}
+          rewards={{
+            account: rewardsSession?.account ?? null,
+            redeemPoints,
+            onChooseReward: setRedeemPoints,
+            onSignIn: canSignIn ? () => setSignInOpen(true) : null,
+          }}
+          t={t}
+        />
+        {rewardsOverlays}
+      </>
     );
   }
 
   if (quizOpen) {
     return (
-      <PreferenceQuiz
-        menu={menu}
-        imageForDrink={(drink) =>
-          DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null
-        }
-        onExit={exitQuiz}
-        onChooseDrink={chooseRecommendation}
-        t={t}
-      />
+      <>
+        <PreferenceQuiz
+          menu={menu}
+          imageForDrink={(drink) =>
+            DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null
+          }
+          onExit={exitQuiz}
+          onChooseDrink={chooseRecommendation}
+          t={t}
+        />
+        {rewardsOverlays}
+      </>
     );
   }
 
@@ -488,13 +739,28 @@ useEffect(() => {
           #{confirmation.number}
         </p>
         <p>{t("We'll call your number when your drinks are ready.")}</p>
+        {confirmation.rewards && (
+          <section className="rewards-summary" aria-label={t("Your rewards")}>
+            <BobaCupProgress points={confirmation.rewards.balance} progress={confirmation.rewards.progress} size={72} t={t} />
+            <ul>
+              <li>{t("Points earned")}: <strong>+{confirmation.rewards.pointsEarned}</strong></li>
+              {confirmation.rewards.pointsRedeemed > 0 && (
+                <li>
+                  {t("Points redeemed")}: <strong>−{confirmation.rewards.pointsRedeemed}</strong> (−{money(confirmation.rewards.discount)})
+                </li>
+              )}
+              <li>{t("New balance")}: <strong>{confirmation.rewards.balance} {t("points")}</strong></li>
+            </ul>
+          </section>
+        )}
         <button
           className="btn btn-primary btn-lg"
-          onClick={() => setConfirmation(null)}
+          onClick={resetKiosk}
         >
           {t("Start a new order")}
         </button>
         {showReceipt && <Receipt order={confirmation} onClose={() => setShowReceipt(false)} />}
+        {rewardsOverlays}
       </main>
     );
   }
@@ -650,6 +916,16 @@ useEffect(() => {
         </section>
 
         <aside className="cart" aria-label={t("Your order")}>
+          <RewardsPanel
+            status={rewardsStatus}
+            account={rewardsSession?.account ?? null}
+            onSignIn={() => setSignInOpen(true)}
+            onSignOut={() => clearRewards()}
+            t={t}
+          />
+          {rewardsNotice && (
+            <p className="muted small" role="status">{t(rewardsNotice)}</p>
+          )}
           <h2>{t("Your Order")}</h2>
           {cart.length === 0 ? (
             <p className="muted">{t("No drinks yet.")}</p>
@@ -701,6 +977,7 @@ useEffect(() => {
     t={t}
   />
 )}
+      {rewardsOverlays}
     </div>
   );
 }

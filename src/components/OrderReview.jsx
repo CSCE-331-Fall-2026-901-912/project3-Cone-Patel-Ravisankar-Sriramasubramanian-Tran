@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { itemSummary } from "./CustomizeDialog.jsx";
+import { rewardChoices, rewardsEstimate } from "../data/rewards.js";
 import "./OrderReview.css";
 
 // Full-screen review step the kiosk shows between "Review Order" and placing it.
@@ -14,10 +15,15 @@ export default function OrderReview({
   onConfirm,
   submitting = false,
   submitError = "",
+  // Optional customer rewards: { account, redeemPoints, onChooseReward, onSignIn }
+  rewards = null,
   t = (text) => text,
 }) {
   const headingRef = useRef(null);
-  const { subtotal, tax, total } = orderTotals(cart);
+  const account = rewards?.account ?? null;
+  const redeemPoints = account ? rewards.redeemPoints : 0;
+  const { subtotal, tax, total } = account ? rewardsEstimate(cart, redeemPoints) : orderTotals(cart);
+  const { discount, pointsEarned } = rewardsEstimate(cart, redeemPoints);
   const drinkCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   // Move keyboard and screen-reader focus to the heading when this step opens.
@@ -91,11 +97,60 @@ export default function OrderReview({
               <p className="review-count">
                 {drinkCount} {t(drinkCount === 1 ? "drink" : "drinks")}
               </p>
+              {account && (
+                <fieldset className="rewards-choice">
+                  <legend>
+                    {t("Use a reward")} · {account.points} {t("points")}
+                  </legend>
+                  <label className="rewards-option">
+                    <input
+                      type="radio"
+                      name="reward"
+                      checked={redeemPoints === 0}
+                      onChange={() => rewards.onChooseReward(0)}
+                      disabled={submitting}
+                    />
+                    {t("No reward this time")}
+                  </label>
+                  {rewardChoices(account.points, subtotal).map((choice) => {
+                    const usable = choice.enoughPoints && choice.fitsOrder;
+                    return (
+                      <label key={choice.points} className={`rewards-option ${usable ? "" : "rewards-option-disabled"}`}>
+                        <input
+                          type="radio"
+                          name="reward"
+                          checked={redeemPoints === choice.points}
+                          onChange={() => rewards.onChooseReward(choice.points)}
+                          disabled={!usable || submitting}
+                        />
+                        <span>
+                          ${choice.discount} {t("off")} ({choice.points} {t("points")})
+                          {!choice.enoughPoints && <span className="small"> · {t("Not enough points")}</span>}
+                          {choice.enoughPoints && !choice.fitsOrder && (
+                            <span className="small"> · {t("Order subtotal must be more than the reward")}</span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
+              {!account && rewards?.onSignIn && (
+                <button type="button" className="btn" onClick={rewards.onSignIn} disabled={submitting}>
+                  {t("Sign in for rewards")}
+                </button>
+              )}
               <div className="cart-lines">
                 <div>
                   <span>{t("Subtotal")}</span>
                   <span>{money(subtotal)}</span>
                 </div>
+                {discount > 0 && (
+                  <div className="rewards-line-discount">
+                    <span>{t("Reward")} ({redeemPoints} {t("points")})</span>
+                    <span>−{money(discount)}</span>
+                  </div>
+                )}
                 <div>
                   <span>{t("Tax")}</span>
                   <span>{money(tax)}</span>
@@ -105,9 +160,14 @@ export default function OrderReview({
                 <span>{t("Total")}</span>
                 <span>{money(total)}</span>
               </div>
+              {account && (
+                <p className="muted small" aria-live="polite">
+                  {t("You'll earn about")} {pointsEarned} {t("points on this order.")}
+                </p>
+              )}
               {submitError && <p role="alert">{submitError}</p>}
               <button className="btn btn-primary btn-lg" onClick={onConfirm} disabled={submitting || cart.length === 0}>
-                {submitting ? "Submitting…" : t("Confirm & Place Order")}
+                {submitting ? t("Submitting…") : t("Confirm & Place Order")}
               </button>
               <button className="btn btn-lg review-back" onClick={onBack}>
                 {t("Back to Menu")}

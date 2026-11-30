@@ -1,0 +1,270 @@
+/* Customer Kiosk rewards. Uses the Boba Bliss kiosk colors from styles.css. */
+
+.rewards-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.rewards-error {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  background: #F9DEDB;
+  color: #A2301F;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+/* Sidebar panel */
+.rewards-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  background: #FFFDF9;
+  border: 2px solid #E9CFC3;
+  border-radius: 18px;
+}
+
+.rewards-panel h3 {
+  margin: 0;
+  font-family: "DM Serif Display", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.3rem;
+  color: #98634B;
+}
+
+.rewards-panel p { margin: 0; }
+
+.rewards-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.rewards-panel-body {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.rewards-points {
+  font-size: 1.1rem;
+  color: #58392F;
+}
+
+.rewards-points strong { font-size: 1.6rem; color: #98634B; }
+
+.rewards-tier-list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.rewards-tier-ready { color: #487A59; font-weight: 700; }
+
+/* Boba cup */
+.boba-cup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.boba-cup-svg { display: block; }
+
+.boba-cup-fill { transition: y 0.6s ease, height 0.6s ease; }
+
+.boba-cup-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #896E61;
+  max-width: 11rem;
+}
+
+.rewards-panel .boba-cup-text { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .boba-cup-fill { transition: none; }
+}
+
+/* Sign-in dialog */
+.rewards-dialog {
+  width: min(460px, 100%);
+  background: #FFF8F1;
+  border: 2px solid #E9CFC3;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.rewards-dialog h2 {
+  font-family: "DM Serif Display", Georgia, serif;
+  font-weight: 400;
+  color: #98634B;
+}
+
+.rewards-dialog p { margin: 0; }
+
+.rewards-display {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #58392F;
+  min-height: 2.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rewards-code {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.rewards-code-box {
+  width: 3rem;
+  height: 3.6rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.8rem;
+  font-weight: 700;
+  background: #FFFFFF;
+  border: 2px solid #E9CFC3;
+  border-radius: 12px;
+  color: #58392F;
+}
+
+.rewards-code-current { border-color: #98634B; }
+
+.rewards-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+}
+
+.rewards-dialog .rewards-key {
+  min-height: 64px;
+  font-size: 1.6rem;
+  border-radius: 16px;
+  background: #FFFFFF;
+}
+
+.rewards-dialog .rewards-key:hover:not(:disabled) { background: #FBE7E2; }
+
+.rewards-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.rewards-actions .btn { border-radius: 999px; }
+.rewards-actions .btn-lg { flex: 1 1 160px; width: auto; }
+.rewards-dialog .btn-primary { background: #98634B; border-color: #98634B; color: #fff; }
+
+/* Reward choice in the order review */
+.rewards-choice {
+  border: 2px solid #E9CFC3;
+  border-radius: 16px;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  background: #FFFDF9;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.rewards-choice legend {
+  font-weight: 700;
+  color: #98634B;
+  padding: 0 0.25rem;
+}
+
+.rewards-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.rewards-option input { width: 22px; height: 22px; }
+.rewards-option-disabled { color: #896E61; cursor: not-allowed; }
+
+.rewards-line-discount { color: #487A59; font-weight: 700; }
+
+/* Order confirmation */
+.rewards-summary {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 1rem auto 0;
+  padding: 1rem 1.5rem;
+  background: #FBE7E2;
+  border: 2px solid #E9CFC3;
+  border-radius: 22px;
+  text-align: left;
+}
+
+.rewards-summary ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* Inactivity warning */
+.rewards-idle { width: min(420px, 100%); text-align: center; }
+
+@media (max-width: 600px) {
+  .rewards-code-box { width: 2.5rem; height: 3rem; font-size: 1.5rem; }
+  .rewards-dialog .rewards-key { min-height: 56px; }
+  .rewards-summary { flex-direction: column; text-align: center; }
+}
+
+/* Email step */
+.rewards-form { display: flex; flex-direction: column; gap: 1rem; }
+
+.rewards-email-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-align: left;
+  font-weight: 700;
+  color: #58392F;
+}
+
+.rewards-email-input {
+  min-height: 56px;
+  padding: 0.5rem 0.9rem;
+  font: inherit;
+  font-size: 1.25rem;
+  border: 2px solid #E9CFC3;
+  border-radius: 14px;
+  background: #FFFFFF;
+  color: #58392F;
+}
+
+.rewards-email-input:focus { border-color: #98634B; }
+
+.rewards-domains {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.rewards-domains .btn { border-radius: 999px; background: #FFFFFF; }
+
+.rewards-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #896E61;
+}

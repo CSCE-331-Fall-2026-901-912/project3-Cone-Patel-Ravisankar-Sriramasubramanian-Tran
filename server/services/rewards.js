@@ -23,6 +23,12 @@ const TABLES = [
 // guest ordering works exactly as before.
 let tablesReady = false;
 let lastTableCheck = 0;
+/**
+ * Whether the rewards migration has been applied. A "yes" is cached for good;
+ * a "no" is rechecked at most every 30 seconds.
+ * @param {import("pg").Pool|import("pg").PoolClient} [client]
+ * @returns {Promise<boolean>}
+ */
 export async function rewardsTablesReady(client = pool) {
   if (tablesReady) return true;
   if (Date.now() - lastTableCheck < 30000 && lastTableCheck !== 0) return false;
@@ -63,9 +69,15 @@ function sessionEnded() {
   );
 }
 
-// Checks an emailed code and, if it's right, signs in to (or creates) the
-// account for that email, all in one transaction. Returns { result, ... }:
-// result "approved" also has token, expiresAt, isNew and account.
+/**
+ * Checks an emailed code and, if it's right, signs in to (or creates) the
+ * account for that email, all in one transaction.
+ * @param {string} email Normalized email.
+ * @param {string} code
+ * @returns {Promise<{ result: string, attemptsLeft?: number, token?: string,
+ *   expiresAt?: number, isNew?: boolean, account?: RewardsAccount }>} token,
+ *   expiresAt, isNew and account are only present when result is "approved".
+ */
 export async function verifyCodeAndSignIn(email, code) {
   const client = await pool.connect();
   try {
@@ -108,7 +120,12 @@ export async function verifyCodeAndSignIn(email, code) {
   }
 }
 
-// The signed-in customer's id, or a 401 if the token is missing/ended.
+/**
+ * @param {string|null} token Bearer token from the kiosk.
+ * @param {import("pg").Pool|import("pg").PoolClient} [client]
+ * @returns {Promise<{ customerId: number, expiresAt: number }>}
+ * @throws {RewardsError} 401 when the token is missing, revoked or expired.
+ */
 export async function findActiveCustomer(token, client = pool) {
   if (!token) throw sessionEnded();
   const result = await client.query(
@@ -147,6 +164,21 @@ function toAccount(row, history) {
   };
 }
 
+/**
+ * @typedef {object} RewardsAccount
+ * @property {string} maskedEmail
+ * @property {number} points
+ * @property {number} pointsPerDollar
+ * @property {{ points: number, discount: number, available: boolean }[]} rewards
+ * @property {import("./rewardsMath.js").RewardProgress} progress
+ * @property {{ type: string, points: number, createdAt: number }[]} history Latest 5 entries.
+ */
+
+/**
+ * @param {import("pg").Pool|import("pg").PoolClient} client
+ * @param {number} customerId
+ * @returns {Promise<RewardsAccount>}
+ */
 export async function loadAccount(client, customerId) {
   const customer = await client.query(
     "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1",
@@ -163,7 +195,14 @@ export async function loadAccount(client, customerId) {
 
 /* ---------- Checkout (called inside routes/pos.js's order transaction) ---------- */
 
-// Reads { rewards: { requestKey, redeemPoints } } and the bearer token.
+/**
+ * Reads { rewards: { requestKey, redeemPoints } } and the bearer token from a
+ * checkout request. requestKey is a UUID the kiosk keeps for retries.
+ * @param {import("express").Request} req
+ * @param {string} source "Kiosk" or "Cashier".
+ * @returns {{ token: string, requestKey: string, redeemPoints: number }}
+ * @throws {RewardsError} 400 for bad input or non-kiosk orders, 401 without a token.
+ */
 export function readRewardsCheckout(req, source) {
   const { requestKey, redeemPoints = 0 } = req.body.rewards || {};
   if (source !== "Kiosk") throw new RewardsError("Rewards can only be used at the kiosk");
@@ -176,8 +215,17 @@ export function readRewardsCheckout(req, source) {
   return { token, requestKey: requestKey.toLowerCase(), redeemPoints };
 }
 
-// Locks the session and customer rows so concurrent checkouts can't spend or
-// earn the same points twice. Returns { replay } for a retried checkout.
+/**
+ * Starts the rewards part of a checkout inside the order transaction. Locks the
+ * session row, then the customer row (always in that order), so concurrent
+ * checkouts can't spend or earn the same points twice.
+ * @param {import("pg").PoolClient} client In a transaction.
+ * @param {{ token: string, requestKey: string, redeemPoints: number }} request
+ * @returns {Promise<{ replay: object } | { sessionId: number, customerId: number,
+ *   requestKey: string, redeemPoints: number, balance: number, email: string }>}
+ *   `replay` is the original response when this requestKey was already placed.
+ * @throws {RewardsError} 401 when the sign-in has ended, 503 before the migration.
+ */
 export async function beginRewardsCheckout(client, { token, requestKey, redeemPoints }) {
   if (!(await rewardsTablesReady(client))) throw unavailableError();
 
@@ -223,8 +271,17 @@ export function planCheckout(context, lineSubtotals) {
   return planRewards(lineSubtotals, context.redeemPoints, context.balance);
 }
 
-// Saves the points for a checkout whose orders/sale rows were just inserted,
-// and ends the kiosk sign-in. `response` is the checkout result without rewards.
+/**
+ * Saves the points for a checkout whose orders/sale rows were just inserted, and
+ * ends the kiosk sign-in so the next customer can't use it. The full response is
+ * stored for replays of the same requestKey.
+ * @param {import("pg").PoolClient} client In the order transaction.
+ * @param {object} context From beginRewardsCheckout.
+ * @param {import("./rewardsMath.js").RewardsPlan} plan
+ * @param {number[]} orderIds In the same order as plan.lines.
+ * @param {object} response The checkout result without rewards.
+ * @returns {Promise<object>} response plus `rewards` (points earned/redeemed, balance, progress).
+ */
 export async function finishRewardsCheckout(client, context, plan, orderIds, response) {
   const balanceAfterRedeem = context.balance - plan.pointsRedeemed;
   const balance = balanceAfterRedeem + plan.pointsEarned;
@@ -283,7 +340,11 @@ export async function finishRewardsCheckout(client, context, plan, orderIds, res
   return fullResponse;
 }
 
-// Discounts for the orders feed (routes/pos.js). Map of order_id -> cents.
+/**
+ * Rewards discounts for the orders feed (routes/pos.js).
+ * @param {number[]} orderIds
+ * @returns {Promise<Map<number, number>>} order_id -> discount in cents (only lines with one).
+ */
 export async function getDiscountsForOrders(orderIds) {
   if (orderIds.length === 0 || !(await rewardsTablesReady())) return new Map();
   const result = await pool.query(
@@ -295,10 +356,17 @@ export async function getDiscountsForOrders(orderIds) {
 
 /* ---------- Refunds (called inside routes/refunds.js's transaction) ---------- */
 
-// Takes back the points a cancelled/refunded line earned and gives back the
-// points it redeemed. order_refund allows one refund per line and the unique
-// index on (refund_id, type) stops a second adjustment.
-// The balance never goes below 0 (points already spent elsewhere aren't clawed back).
+/**
+ * Takes back the points a cancelled/refunded line earned and gives back the
+ * points it redeemed. order_refund allows one refund per line and the unique
+ * index on (refund_id, type) stops a second adjustment. The balance never goes
+ * below 0 (points already spent elsewhere aren't clawed back).
+ * @param {import("pg").PoolClient} client In the refund transaction.
+ * @param {{ orderId: number, refundId: number, type: "cancellation"|"refund",
+ *   refundCents: number, paidCents: number }} refund
+ * @returns {Promise<{ pointsReversed: number, pointsRestored: number } | null>}
+ *   null for guest orders, or before the migration.
+ */
 export async function applyRefundToRewards(client, { orderId, refundId, type, refundCents, paidCents }) {
   if (!(await rewardsTablesReady(client))) return null;
   const line = await client.query(

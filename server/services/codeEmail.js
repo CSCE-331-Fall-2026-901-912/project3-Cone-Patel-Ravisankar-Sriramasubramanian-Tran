@@ -1,8 +1,15 @@
 // The rewards sign-in code email (provider-neutral) and the error a sender throws.
 // Never log email addresses or codes.
 
+/**
+ * Thrown by an email sender. "rate_limited" means the provider's sending limit
+ * was hit; everything else (bad credentials, network, setup) is "unavailable".
+ */
 export class EmailError extends Error {
-  // kind: "unavailable" | "rate_limited"
+  /**
+   * @param {"unavailable"|"rate_limited"} kind
+   * @param {number|null} [status] Provider HTTP status, for logs.
+   */
   constructor(kind, status = null) {
     super(`Email error: ${kind}${status ? ` (${status})` : ""}`);
     this.kind = kind;
@@ -10,8 +17,14 @@ export class EmailError extends Error {
   }
 }
 
-// Plain, transactional wording on purpose: no images, links, emoji or marketing
-// language, and the HTML says the same thing as the text version.
+/**
+ * The sign-in code email. Plain, transactional wording on purpose (no images,
+ * links, emoji or marketing language) because that helps it avoid spam folders,
+ * and the HTML says the same thing as the text version.
+ * @param {string} code Six digits.
+ * @param {number} minutes How long the code lasts.
+ * @returns {{ subject: string, text: string, html: string }} CRLF line endings.
+ */
 export function codeEmail(code, minutes) {
   const subject = "Your Boba Bliss verification code";
   const text = [

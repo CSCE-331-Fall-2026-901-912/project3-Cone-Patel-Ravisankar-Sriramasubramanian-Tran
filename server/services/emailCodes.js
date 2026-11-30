@@ -19,14 +19,25 @@ function secret() {
   return process.env.REWARDS_CODE_SECRET || "";
 }
 
+/** Email sign-in is only offered when the code secret is set (16+ characters). */
 export function codeSecretConfigured() {
   return secret().length >= 16;
 }
 
+/** @returns {string} A random 6-digit code from a cryptographic RNG. */
 export function generateCode() {
   return String(randomInt(0, 1000000)).padStart(6, "0");
 }
 
+/**
+ * HMAC of the email and code. Keyed with a server secret because 6-digit codes
+ * are too few to protect with a plain hash; binding the email means a code only
+ * works for the address it was sent to.
+ * @param {string} email Normalized email.
+ * @param {string} code
+ * @param {string} [key]
+ * @returns {string} Hex digest.
+ */
 export function hashCode(email, code, key = secret()) {
   return createHmac("sha256", key).update(`${email}\n${code}`).digest("hex");
 }
@@ -43,8 +54,16 @@ function tooSoon(seconds, message) {
   return error;
 }
 
-// Emails a new code, replacing any earlier one. If the email can't be sent,
-// nothing is saved. `sender.sendCode(email, code, minutes)` sends the email.
+/**
+ * Emails a new code, replacing any earlier one. The email is sent inside the
+ * transaction, so if it can't be sent nothing is saved and the attempt doesn't
+ * count against the customer's limits.
+ * @param {string} email Normalized email.
+ * @param {{ sendCode: (email: string, code: string, minutes: number) => Promise<void> }} sender
+ * @throws {RewardsError} 429 with `retryAfter` (seconds) during the resend
+ *   cooldown or after the hourly limit.
+ * @throws {import("./codeEmail.js").EmailError} When the email can't be sent.
+ */
 export async function sendEmailCode(email, sender) {
   const client = await pool.connect();
   try {
@@ -91,9 +110,16 @@ export async function sendEmailCode(email, sender) {
   }
 }
 
-// Checks a code inside the caller's transaction. Returns
-// { result: "approved" | "incorrect" | "expired" | "too_many", attemptsLeft }.
-// The row lock means two tabs can't both use the same code.
+/**
+ * Checks a code inside the caller's transaction (the caller must commit, even
+ * when the code is wrong, so the attempt is saved). The row lock means two
+ * requests can't both use the same code.
+ * @param {import("pg").PoolClient} client
+ * @param {string} email Normalized email.
+ * @param {string} code
+ * @returns {Promise<{ result: "approved"|"incorrect"|"expired"|"too_many", attemptsLeft?: number }>}
+ *   "expired" also covers used, replaced and never-requested codes.
+ */
 export async function checkEmailCode(client, email, code) {
   const found = await client.query(
     `SELECT code_id, code_hash, attempts, expires_at <= CURRENT_TIMESTAMP AS expired

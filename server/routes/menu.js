@@ -55,7 +55,15 @@ function readText(value, label, maxLength) {
   return text;
 }
 
-// Validates name/category/price/available. Missing fields are allowed when `partial` (for edits).
+/**
+ * Validates name/category/price/available. Missing fields are allowed when
+ * `partial` (edits). Text is trimmed and inner whitespace collapsed; price is
+ * returned as a "12.34" string for the NUMERIC column.
+ * @param {object} body
+ * @param {{ partial: boolean }} options
+ * @returns {{ name?: string, category?: string, price?: string, available?: boolean }}
+ * @throws {Error} With status 400 and a message for the manager.
+ */
 function readFields(body, { partial }) {
   const result = {};
   const { name, category, price, available } = body || {};
@@ -100,7 +108,11 @@ async function findMenuItem(client, id) {
   return result.rows[0] ? toMenuItem(result.rows[0]) : null;
 }
 
-// menu.item_name has no unique constraint, so check for duplicates here.
+/**
+ * menu.item_name has no unique constraint, so duplicates (ignoring case) are
+ * checked here instead.
+ * @throws {Error} With status 409 when another drink has the name.
+ */
 async function ensureUniqueName(client, name, exceptId = null) {
   const result = await client.query(
     `SELECT 1 FROM menu

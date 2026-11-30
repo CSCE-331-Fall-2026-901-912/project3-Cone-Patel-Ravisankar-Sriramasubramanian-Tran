@@ -9,6 +9,7 @@ export const REWARD_TIERS = Object.freeze([
   Object.freeze({ points: 500, discountCents: 500 }),
 ]);
 
+/** An error with the HTTP status and machine-readable code the API should send. */
 export class RewardsError extends Error {
   constructor(message, status = 400, code = "rewards_error") {
     super(message);
@@ -17,17 +18,32 @@ export class RewardsError extends Error {
   }
 }
 
+/**
+ * @param {number} points
+ * @returns {{ points: number, discountCents: number } | null} null if it isn't a reward tier.
+ */
 export function findTier(points) {
   return REWARD_TIERS.find((tier) => tier.points === points) ?? null;
 }
 
-// 10 points per dollar, rounded down to whole points: $6.75 -> 67 points.
+/**
+ * 10 points per dollar, rounded down to whole points: $6.75 -> 67 points.
+ * @param {number} cents
+ * @returns {number}
+ */
 export function pointsForCents(cents) {
   return Math.floor((cents * POINTS_PER_DOLLAR) / 100);
 }
 
-// Splits a whole number `total` across `weights` in proportion (largest
-// remainder), never giving entry i more than caps[i].
+/**
+ * Splits a whole number across weights in proportion (largest remainder), so
+ * the parts always add up exactly to `total`.
+ * @param {number} total Whole number to split (e.g. cents or points).
+ * @param {number[]} weights
+ * @param {number[]} [caps] Maximum for each entry.
+ * @returns {number[]} One whole number per weight.
+ * @throws {Error} If the caps leave no room for the total.
+ */
 export function allocate(total, weights, caps = weights.map(() => Infinity)) {
   const result = weights.map(() => 0);
   let remaining = total;
@@ -64,8 +80,13 @@ export function allocate(total, weights, caps = weights.map(() => Infinity)) {
   return result;
 }
 
-// Which rewards a customer could use on an order with this subtotal.
-// A reward must be smaller than the subtotal, so every order still costs something.
+/**
+ * Which rewards a customer could use on an order with this subtotal. A reward
+ * must be smaller than the subtotal, so every order still costs something.
+ * @param {number} balance Points.
+ * @param {number} [subtotalCents]
+ * @returns {{ points: number, discount: number, enoughPoints: boolean, fitsOrder: boolean }[]}
+ */
 export function rewardOptions(balance, subtotalCents = Infinity) {
   return REWARD_TIERS.map((tier) => ({
     points: tier.points,
@@ -75,7 +96,20 @@ export function rewardOptions(balance, subtotalCents = Infinity) {
   }));
 }
 
-// Progress toward the next reward, for the boba cup.
+/**
+ * @typedef {object} RewardProgress
+ * @property {number|null} nextPoints Next tier, or null once every tier is reachable.
+ * @property {number|null} nextDiscount Dollars.
+ * @property {number} pointsToNext
+ * @property {number} fraction 0..1, how full the boba cup is.
+ * @property {number} bestDiscount Largest reward (dollars) the balance already covers.
+ */
+
+/**
+ * Progress toward the next reward, for the boba cup.
+ * @param {number} balance
+ * @returns {RewardProgress}
+ */
 export function rewardProgress(balance) {
   const next = REWARD_TIERS.find((tier) => tier.points > balance) ?? null;
   if (!next) {
@@ -92,8 +126,27 @@ export function rewardProgress(balance) {
   };
 }
 
-// Decides the discount and points for a signed-in checkout.
-// lineSubtotals are each cart line's pre-tax price in cents.
+/**
+ * @typedef {object} RewardsPlan
+ * @property {number} subtotalCents
+ * @property {number} discountCents
+ * @property {number} pointsEarned
+ * @property {number} pointsRedeemed
+ * @property {{ subtotalCents: number, discountCents: number, pointsEarned: number,
+ *   pointsRedeemed: number }[]} lines Per cart line, in cart order.
+ */
+
+/**
+ * Decides the discount and points for a signed-in checkout. Each cart line is
+ * stored as its own order row, so the discount and points are split across
+ * lines; that lets a refund of one line reverse exactly its share.
+ * @param {number[]} lineSubtotals Each cart line's pre-tax price in cents.
+ * @param {number} redeemPoints 0 or a reward tier.
+ * @param {number} balance The customer's current points.
+ * @returns {RewardsPlan}
+ * @throws {RewardsError} Invalid tier, not enough points, or a reward that isn't
+ *   smaller than the subtotal.
+ */
 export function planRewards(lineSubtotals, redeemPoints, balance) {
   if (!Array.isArray(lineSubtotals) || lineSubtotals.length === 0 ||
       lineSubtotals.some((cents) => !Number.isSafeInteger(cents) || cents <= 0)) {
@@ -135,8 +188,13 @@ export function planRewards(lineSubtotals, redeemPoints, balance) {
   };
 }
 
-// Points to take back (earned) and give back (redeemed) when one line is
-// cancelled or refunded. A partial refund adjusts the same share of points.
+/**
+ * Points to take back (earned) and give back (redeemed) when one line is
+ * cancelled or refunded. A partial refund adjusts the same share of points.
+ * @param {{ pointsEarned: number, pointsRedeemed: number, refundCents: number,
+ *   paidCents: number, type: "cancellation"|"refund" }} refund
+ * @returns {{ reversePoints: number, restorePoints: number }}
+ */
 export function refundAdjustment({ pointsEarned, pointsRedeemed, refundCents, paidCents, type }) {
   const full = type === "cancellation" || paidCents <= 0 || refundCents >= paidCents;
   const share = full ? 1 : refundCents / paidCents;

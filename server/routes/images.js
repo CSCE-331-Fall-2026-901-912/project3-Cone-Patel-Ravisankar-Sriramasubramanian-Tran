@@ -1,6 +1,10 @@
 
 import express from "express";
 
+/**
+ * Unsplash drink photo lookup (`GET /api/images`). The kiosk now uses local
+ * images, so no frontend code calls this route.
+ */
 const router = express.Router();
 
 // Cache images to avoid repeated Unsplash API requests.
@@ -8,11 +12,14 @@ const imageCache = new Map();
 const CACHE_DURATION = 24 * 60 * 60 * 1000;
 
 
+/**
+ * Maps a drink name to one of a few generic search terms, so many drinks share
+ * one cached Unsplash result.
+ * @param {string} drinkName
+ * @returns {string}
+ */
 function getDrinkSearchTerm(drinkName) {
   const name = drinkName.toLowerCase();
-
-  // Use a few reusable search terms instead of
-  // searching for every exact menu item.
 
   if (name.includes("matcha")) {
     return "matcha latte cup";
@@ -45,7 +52,8 @@ function getDrinkSearchTerm(drinkName) {
 }
 
 
-// GET /api/images?query=milk%20tea
+// GET /api/images?query=milk%20tea -> { imageUrl, alt, photographer, ... } or
+// { imageUrl: null, alt } when no drink-like photo is found.
 router.get("/", async (req, res) => {
   const query = String(req.query.query || "").trim();
 
@@ -56,7 +64,7 @@ router.get("/", async (req, res) => {
   }
 
   const searchTerm = getDrinkSearchTerm(query);
-const cached = imageCache.get(searchTerm);
+  const cached = imageCache.get(searchTerm);
 
   if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
     return res.json(cached.data);
@@ -94,35 +102,35 @@ const cached = imageCache.get(searchTerm);
 
     const result = await response.json();
 
-const photos = result.results || [];
+    const photos = result.results || [];
 
-const drinkWords = [
-  "bubble tea",
-  "boba",
-  "milk tea",
-  "iced tea",
-  "matcha latte",
-  "iced coffee",
-  "latte",
-  "smoothie",
-  "milkshake",
-  "beverage",
-  "drink",
-];
+    // Skip photos whose description doesn't mention a drink.
+    const drinkWords = [
+      "bubble tea",
+      "boba",
+      "milk tea",
+      "iced tea",
+      "matcha latte",
+      "iced coffee",
+      "latte",
+      "smoothie",
+      "milkshake",
+      "beverage",
+      "drink",
+    ];
 
-const photo =
-  photos.find((item) => {
-    const description = [
-      item.alt_description,
-      item.description,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
+    const photo =
+      photos.find((item) => {
+        const description = [
+          item.alt_description,
+          item.description,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
 
-    return drinkWords.some((word) => description.includes(word));
-  }) || null;
-
+        return drinkWords.some((word) => description.includes(word));
+      }) || null;
 
     const data = photo
       ? {

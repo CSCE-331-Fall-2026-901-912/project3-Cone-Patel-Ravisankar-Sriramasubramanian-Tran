@@ -36,7 +36,14 @@ function invalid(message) {
   return err;
 }
 
-// Validates name/role/email. Missing fields are allowed when `partial` (for edits).
+/**
+ * Validates name/role/email. Missing fields are allowed when `partial` (edits);
+ * an empty email clears it. Emails are stored lowercase.
+ * @param {object} body
+ * @param {{ partial: boolean }} options
+ * @returns {{ name?: string, role?: string, email?: string|null }}
+ * @throws {Error} With status 400 and a message for the manager.
+ */
 function readFields(body, { partial }) {
   const result = {};
   const { name, role, email } = body || {};
@@ -75,8 +82,15 @@ async function findEmployee(client, id) {
   return result.rows[0] ? toEmployee(result.rows[0]) : null;
 }
 
-// Links a signed-in Google account to the employee with the same email, if that
-// employee isn't linked yet. Returns true when a link was made.
+/**
+ * Links a signed-in Google account to the employee with the same email, if that
+ * employee isn't linked yet and the account isn't linked to someone else.
+ * Called from the sign-in callback (routes/auth.js).
+ * @param {number} accountId user_accounts.account_id
+ * @param {string} email The verified Google email.
+ * @param {import("pg").Pool|import("pg").PoolClient} [client]
+ * @returns {Promise<boolean>} true when a link was made.
+ */
 export async function linkEmployeeAccount(accountId, email, client = pool) {
   if (!accountId || !email) return false;
   const result = await client.query(
@@ -158,6 +172,8 @@ router.post("/", requireRole("manager"), async (req, res) => {
 });
 
 // PATCH /api/employees/:id { name?, role?, email? }
+// Changing the email unlinks the old Google account. Managers can't remove
+// their own manager role.
 router.patch("/:id", requireRole("manager"), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {

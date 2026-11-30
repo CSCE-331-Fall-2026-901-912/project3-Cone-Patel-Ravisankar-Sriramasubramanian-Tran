@@ -29,6 +29,11 @@ function fail(res, status, error, code, extra = {}) {
   return res.status(status).json({ error, code, ...extra });
 }
 
+/**
+ * Builds the `/api/rewards` router. Tests inject a mock mailer and clock.
+ * @param {{ mailer?: { configured: boolean, sendCode: Function }, limiter?: RateLimiter }} [deps]
+ * @returns {import("express").Router}
+ */
 export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new RateLimiter() } = {}) {
   const router = Router();
   const sweep = setInterval(() => limiter.sweep(15 * MINUTE), 5 * MINUTE);

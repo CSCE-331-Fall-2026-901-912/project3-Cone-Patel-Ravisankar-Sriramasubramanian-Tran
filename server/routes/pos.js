@@ -15,13 +15,16 @@ const router = Router();
 // manager login, and kitchen status changes need kitchen or manager.
 const requireCashier = requireRole('cashier', 'manager');
 const requireKitchen = requireRole('kitchen', 'manager');
+/** Cashier orders need a cashier/manager login; kiosk orders pass straight through. */
 function requireCashierForCashierOrders(req, res, next) {
   if (req.body?.source === 'Cashier') return requireCashier(req, res, next);
   next();
 }
 const TAX_RATE = 0.0825;
+// Money is handled in integer cents; EPSILON keeps values like 1.005 from rounding down.
 const cents = (value) => Math.round((Number(value) + Number.EPSILON) * 100);
 const dollars = (value) => (value / 100).toFixed(2);
+// Topping name -> price in cents. Must match TOPPINGS in src/data/menu.js.
 const TOPPING_PRICES = new Map([
   ['Boba', 75], ['Lychee Jelly', 75], ['Pudding', 75],
   ['Cheese Foam', 100], ['Red Bean', 75],
@@ -37,6 +40,12 @@ function invalid(message) {
   return err;
 }
 
+/**
+ * Reads orders.toppings, which is a JSON list in new rows and plain text
+ * ("Boba, Pudding") in older ones.
+ * @param {string|null} value
+ * @returns {{ name: string, price: number }[]} Prices in dollars.
+ */
 function parseToppings(value) {
   if (!value) return [];
   try {
@@ -51,6 +60,14 @@ function parseToppings(value) {
     .map((name) => ({ name, price: (TOPPING_PRICES.get(name) ?? 0) / 100 }));
 }
 
+/**
+ * Turns one orders/sale row into the order shape the POS screens use. Every
+ * database row is one cart line, so each "order" here has exactly one item.
+ * @param {object} row Joined orders/menu/sale/employee row.
+ * @param {Map<number, object>} [refunds] order_id -> refund (see refunds.js).
+ * @param {Map<number, number>} [discounts] order_id -> rewards discount in cents.
+ * @returns {object} { number, status, refund, subtotal, discount, tax, total, items, ... }
+ */
 function mapOrder(row, refunds = new Map(), discounts = new Map()) {
   const statusInfo = temporaryStatuses.get(Number(row.order_id)) || {};
   const refund = refunds.get(Number(row.order_id)) || null;
@@ -82,6 +99,9 @@ function mapOrder(row, refunds = new Map(), discounts = new Map()) {
   };
 }
 
+// GET /api/pos/orders - orders from the last 14 days (max 500), oldest first,
+// with refunds and rewards discounts attached. Public: the kiosk, cashier,
+// kitchen and manager screens all poll it.
 router.get('/', async (_req, res) => {
   try {
     // Only recent sales belong in the live queue; the original database has
@@ -126,6 +146,11 @@ router.get('/', async (_req, res) => {
   }
 });
 
+// POST /api/pos/orders { items, source: "Kiosk" | "Cashier", payment, rewards? }
+//   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards? }
+// Prices come from the database, never the request. Everything (orders, sales,
+// rewards points) is saved in one transaction, so a failed order changes nothing.
+// A retried rewards checkout (same requestKey) returns the original result with 200.
 router.post('/', requireCashierForCashierOrders, async (req, res) => {
   const { items, source, payment = 'Card', rewards } = req.body || {};
   if (!['Cashier', 'Kiosk'].includes(source) || !['Cash', 'Card'].includes(payment) ||
@@ -257,6 +282,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
   }
 });
 
+// PATCH /api/pos/orders/:number/status { status: "new" | "in-progress" | "ready" }
+// Kitchen/manager only. Kept in server memory (see temporaryStatuses).
 router.patch('/:number/status', requireKitchen, async (req, res) => {
   const number = Number(req.params.number);
   const { status } = req.body || {};

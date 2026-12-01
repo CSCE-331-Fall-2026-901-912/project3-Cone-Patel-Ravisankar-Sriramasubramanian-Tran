@@ -207,7 +207,7 @@ export default function CustomerKiosk() {
       "Sign in for rewards",
       "Sign out",
       "Earn",
-      "points per $1 and get up to $5 off.",
+      "points per $1 and get up to",
       "Rewards sign-in is unavailable right now. You can still order as a guest.",
       "Choose a reward when you review your order.",
       "points",

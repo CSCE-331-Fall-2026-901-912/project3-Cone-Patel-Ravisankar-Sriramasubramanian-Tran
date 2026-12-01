@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SHOP_NAME, sortCategories } from "../data/menu.js";
+import { SHOP_NAME, sortCategories, SIZES, TOPPINGS } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
@@ -13,7 +13,6 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
-import { drinkImageUrl } from "../data/drinkImages.js";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
@@ -25,6 +24,49 @@ import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featur
 // (a warning shows first), so the next customer can't use their account.
 const IDLE_MS = 60 * 1000;
 const IDLE_WARNING_SECONDS = 15;
+
+const DRINK_IMAGES = {
+  "Classic Black Tea": "/images/classic-black-tea.png",
+  "Classic Green Tea": "/images/classic-green-tea.png",
+  "Classic Milk Tea": "/images/classic-milk-tea.png",
+  "Classic Pearl Milk Tea": "/images/classic-pearl-milk-tea.png",
+  "Coffee Milk Tea": "/images/coffee-milk-tea.png",
+  "Cupid's Kiss": "/images/cupids-kiss.png",
+  "Gingerbread Milk Tea": "/images/gingerbread-milk-tea.png",
+  "Honey Milk Tea": "/images/honey-milk-tea.png",
+  "Lemon Green Tea": "/images/lemon-green-tea.png",
+  "Lotus Pond": "/images/lotus-pond.png",
+  "Mango Green Tea": "/images/mango-green-tea.png",
+  "Mango Ice Blended": "/images/mango-ice-blended.png",
+  "Matcha Milk Tea": "/images/matcha-milk-tea.png",
+  "Matcha Red Bean Ice Blended": "/images/matcha-red-bean-ice-blended.png",
+  "Oolong Tea": "/images/oolong-tea.png",
+  "Oreo Ice Blended": "/images/oreo-ice-blended.png",
+  "Passion Fruit Green Tea": "/images/passion-fruit-green-tea.png",
+  "Peach Green Tea": "/images/peach-green-tea.png",
+  "Peppermint Mocha Milk Tea": "/images/peppermint-mocha-milk-tea.png",
+  "Pumpkin Coffee": "/images/pumpkin-coffee.png",
+  "Pumpkin Spice Milk Tea": "/images/pumpkin-spice-milk-tea.png",
+  "Strawberry Green Tea": "/images/strawberry-green-tea.png",
+  "Taro Ice Blended": "/images/taro-ice-blended.png",
+  "Taro Pearl Milk Tea": "/images/taro-pearl-milk-tea.png",
+  "Thai Pearl Milk Tea": "/images/thai-pearl-milk-tea.png",
+  "Thai Tea": "/images/thai-tea.png",
+  "Tropical Paradise": "/images/tropical-paradise.png",
+  "Vietnamese Coffee": "/images/vietnamese-coffee.png",
+  "Wintermelon Tea": "/images/wintermelon-tea.png",
+};
+
+function normalizeDrinkName(name) {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+const DRINK_IMAGES_BY_NAME = Object.fromEntries(
+  Object.entries(DRINK_IMAGES).map(([name, image]) => [
+    normalizeDrinkName(name),
+    image,
+  ])
+);
 
 /**
  * Customer self-service kiosk: browse and search the menu, customize drinks,
@@ -101,8 +143,7 @@ export default function CustomerKiosk() {
       // Customization popup
 
       "Size",
-      "Regular",
-      "Large",
+      ...SIZES.map(({ label }) => label),
       "Sugar",
       "Ice",
       "Hot",
@@ -111,11 +152,7 @@ export default function CustomerKiosk() {
       "Regular Ice",
       "Extra Ice",
       "Toppings (choose any)",
-      "Boba",
-      "Lychee Jelly",
-      "Pudding",
-      "Cheese Foam",
-      "Red Bean",
+      ...TOPPINGS.map(({ name }) => name),
       "Quantity",
       "Decrease quantity",
       "Increase quantity",
@@ -232,18 +269,6 @@ export default function CustomerKiosk() {
       "Points redeemed",
       "New balance",
       "Your rewards sign-in ended. Sign in again or place the order as a guest.",
-      "Continue",
-      "points for every $1. New here? We'll email you a code to join.",
-      "Verify to redeem",
-      "Emailing you a code…",
-      "To use your points, verify it's you with a code we email you.",
-      "Welcome! Let's get you enrolled",
-      "You'll earn points on this order. To use a reward, verify your email when you review your order.",
-      "Verify your email to use a reward.",
-      "You're earning points on this order. Verify your email to use a reward.",
-      "Your rewards check-in has ended. Enter your email again or check out as a guest.",
-      "Verify your email to redeem points.",
-      "No rewards account found for that email.",
       "Are you still there?",
       "For your privacy, we'll sign you out of rewards in",
       "seconds.",
@@ -447,7 +472,6 @@ export default function CustomerKiosk() {
             category: item.category,
             price: Number(item.price),
             active: item.availability,
-            imageVersion: item.image_version ?? null, // set when a manager uploaded a photo
           }));
 
         setMenu(formattedMenu);
@@ -506,12 +530,8 @@ export default function CustomerKiosk() {
 
   // Customer rewards. The sign-in token is kept only in memory.
   const [rewardsStatus, setRewardsStatus] = useState(null);
-  // Verified: { token, expiresAt, account, verified: true }. Earn-only check-in:
-  // { earnTicket, email, expiresAt, account, verified: false } (email is kept only
-  // so the customer can verify to redeem, and is cleared with everything else).
-  const [rewardsSession, setRewardsSession] = useState(null);
+  const [rewardsSession, setRewardsSession] = useState(null); // { token, expiresAt, account }
   const [signInOpen, setSignInOpen] = useState(false);
-  const [verifyOpen, setVerifyOpen] = useState(false); // earn-only customer verifying to redeem
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [rewardsNotice, setRewardsNotice] = useState("");
   const [idleCountdown, setIdleCountdown] = useState(null);
@@ -553,7 +573,6 @@ export default function CustomerKiosk() {
     checkoutKeyRef.current = null;
     setRewardsSession(null);
     setSignInOpen(false);
-    setVerifyOpen(false);
     setRedeemPoints(0);
     setRewardsNotice(notice);
     setCupDesignInfo(null);
@@ -583,7 +602,7 @@ export default function CustomerKiosk() {
   }, [rewardsSession]);
 
   // Inactivity: warn, then reset the kiosk for the next customer.
-  const rewardsActive = Boolean(rewardsSession || signInOpen || verifyOpen || confirmation?.rewards);
+  const rewardsActive = Boolean(rewardsSession || signInOpen || confirmation?.rewards);
   useEffect(() => {
     if (!rewardsActive) {
       setIdleCountdown(null);
@@ -631,18 +650,8 @@ export default function CustomerKiosk() {
   }
 
   function handleSignedIn(session) {
-    setRewardsSession(session.earnTicket
-      ? {
-        earnTicket: session.earnTicket,
-        email: session.email,
-        expiresAt: session.expiresAt,
-        account: session.account,
-        verified: false,
-      }
-      : { token: session.token, expiresAt: session.expiresAt, account: session.account, verified: true });
-    checkoutKeyRef.current = null;
+    setRewardsSession({ token: session.token, expiresAt: session.expiresAt, account: session.account });
     setSignInOpen(false);
-    setVerifyOpen(false);
     setRedeemPoints(0);
     setRewardsNotice("");
   }
@@ -728,10 +737,7 @@ export default function CustomerKiosk() {
     setSubmitting(true);
     setSubmitError("");
     let rewards = null;
-    if (rewardsSession && !rewardsSession.verified) {
-      // Earn-only: the ticket carries its own one-time checkout key.
-      rewards = { earnTicket: rewardsSession.earnTicket };
-    } else if (rewardsSession) {
+    if (rewardsSession) {
       // The same key is reused if this checkout is retried, so it can't count twice.
       checkoutKeyRef.current ??= crypto.randomUUID();
       rewards = {
@@ -755,7 +761,7 @@ export default function CustomerKiosk() {
         setSubmitError(t("Your rewards sign-in ended. Sign in again or place the order as a guest."));
       } else {
         setSubmitError(`Order not submitted: ${t(error.message)}`);
-        if (rewards?.token && error.status === 400) {
+        if (rewards && error.status === 400) {
           // Points may have changed; show the current balance.
           fetchRewardsAccount(rewards.token)
             .then(({ account }) => setRewardsSession((current) => current && { ...current, account }))
@@ -771,14 +777,6 @@ export default function CustomerKiosk() {
     <>
       {signInOpen && (
         <RewardsSignIn onSignedIn={handleSignedIn} onCancel={() => setSignInOpen(false)} t={t} />
-      )}
-      {verifyOpen && rewardsSession?.email && (
-        <RewardsSignIn
-          verifyEmail={rewardsSession.email}
-          onSignedIn={handleSignedIn}
-          onCancel={() => setVerifyOpen(false)}
-          t={t}
-        />
       )}
       {idleCountdown !== null && (
         <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rewards-idle-title">
@@ -797,13 +795,7 @@ export default function CustomerKiosk() {
       )}
     </>
   );
-  // Returning customers can check in without email; new ones and redemptions need it.
-  const canSignIn = Boolean(rewardsStatus?.rewardsAvailable &&
-    (rewardsStatus?.emailAvailable || rewardsStatus?.checkInAvailable));
-  // Earn-only customers can verify (by email code) to redeem points or design a cup.
-  const onVerify = rewardsSession && !rewardsSession.verified && rewardsStatus?.emailAvailable
-    ? () => setVerifyOpen(true)
-    : null;
+  const canSignIn = Boolean(rewardsStatus?.rewardsAvailable && rewardsStatus?.emailAvailable);
 
   function handleCupSaved(design) {
     setCupDesignInfo((current) => current && { ...current, design });
@@ -840,8 +832,6 @@ export default function CustomerKiosk() {
           submitError={submitError}
           rewards={{
             account: rewardsSession?.account ?? null,
-            verified: Boolean(rewardsSession?.verified),
-            onVerify,
             redeemPoints,
             onChooseReward: setRedeemPoints,
             onSignIn: canSignIn ? () => setSignInOpen(true) : null,
@@ -862,7 +852,7 @@ export default function CustomerKiosk() {
         <PreferenceQuiz
           menu={menu}
           imageForDrink={(drink) =>
-            drinkImageUrl(drink)
+            DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null
           }
           onExit={exitQuiz}
           onChooseDrink={chooseRecommendation}
@@ -1037,14 +1027,14 @@ export default function CustomerKiosk() {
             <FeaturedDrinks
               staffPicks={featured.staffPicks}
               favorites={featured.favorites}
-              imageForDrink={drinkImageUrl}
+              imageForDrink={(drink) => DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null}
               onChooseDrink={openCustomization}
               t={t}
             />
           )}
 
           {!showingFeatured && filteredMenu.map((drink) => {
-            const imagePath = drinkImageUrl(drink);
+            const imagePath = DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)];
 
             return (
               <div key={drink.id} className="drink-card-wrapper">
@@ -1089,8 +1079,6 @@ export default function CustomerKiosk() {
           <RewardsPanel
             status={rewardsStatus}
             account={rewardsSession?.account ?? null}
-            verified={Boolean(rewardsSession?.verified)}
-            onVerify={onVerify}
             onSignIn={() => setSignInOpen(true)}
             onSignOut={() => clearRewards()}
             cupDesign={cupDesignInfo}

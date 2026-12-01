@@ -190,4 +190,29 @@ router.put("/:id", requireRole("manager"), async (req, res) => {
   }
 });
 
+// Update just the stock quantity, or atomically increment it for a restock.
+router.patch("/:id/quantity", requireRole("manager"), async (req, res) => {
+  const { quantity, amount } = req.body || {};
+  const restock = amount !== undefined;
+  if (!validId(req.params.id) || (restock
+    ? quantity !== undefined || !Number.isSafeInteger(amount) || amount <= 0
+    : !validQuantity(quantity))) {
+    return res.status(400).json({ error: "Invalid inventory quantity" });
+  }
+  try {
+    const result = await pool.query(restock
+      ? `UPDATE inventory SET quantity_on_hand = quantity_on_hand + $1
+         WHERE inventory_id = $2 RETURNING ${fields}, quantity_on_hand - $1 AS previous_quantity`
+      : `UPDATE inventory SET quantity_on_hand = $1
+         WHERE inventory_id = $2 RETURNING ${fields}`,
+      [restock ? amount : quantity, req.params.id]);
+    if (!result.rows.length) return res.status(404).json({ error: "Inventory item not found" });
+    const { previous_quantity, ...item } = result.rows[0];
+    res.json({ item, previousQuantity: previous_quantity });
+  } catch (error) {
+    console.error("Failed to update stock:", error.message);
+    res.status(500).json({ error: "Unable to update stock" });
+  }
+});
+
 export default router;

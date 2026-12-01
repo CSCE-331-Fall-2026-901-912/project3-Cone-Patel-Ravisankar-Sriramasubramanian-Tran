@@ -8,7 +8,7 @@ import PreferenceQuiz from "../components/PreferenceQuiz.jsx";
 import Receipt from "../components/Receipt.jsx";
 import { useCurrentUser } from "../data/auth.js";
 import { WeatherBanner } from "../components/Weather.jsx";
-import { FLAVOR_PREFERENCES } from "../data/drinkRecommendations.js";
+import { getAvailableFlavorPreferences } from "../data/drinkRecommendations.js";
 import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
@@ -183,7 +183,7 @@ export default function CustomerKiosk() {
       "These are available suggestions, not personalized matches.",
       "There are no available drinks to recommend right now.",
       "No drinks are currently available for recommendations.",
-      ...FLAVOR_PREFERENCES.map((preference) => preference.label),
+      ...getAvailableFlavorPreferences(menu).map((preference) => preference.label),
 
       // Review Order page
       "Review Your Order",

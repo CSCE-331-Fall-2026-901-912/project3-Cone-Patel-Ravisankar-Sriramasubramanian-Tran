@@ -61,3 +61,23 @@ test("uses menu IDs for stable ties and does not rank by sweetness", () => {
     noPreferenceResults.map(({ drink }) => drink.id)
   );
 });
+
+
+test("new database drinks match without a drink-name mapping", () => {
+  const newMenu = [
+    { id: 90, name: "Blueberry Green Tea", category: "Fruit Tea", active: true },
+    { id: 91, name: "Honey Matcha Latte", category: "Specialty", active: true },
+    { id: 92, name: "Pumpkin Coffee", category: "Seasonal", active: false },
+  ];
+  const flavors = getAvailableFlavorPreferences(newMenu).map(({ id }) => id);
+  assert.ok(flavors.includes("fruit"));
+  assert.ok(flavors.includes("matcha"));
+  assert.ok(!flavors.includes("pumpkin"));
+  assert.equal(rankDrinks(newMenu, { flavor: "fruit" })[0].drink.id, 90);
+  assert.equal(rankDrinks(newMenu, { flavor: "honey" })[0].drink.id, 91);
+});
+
+test("matches whole words rather than accidental substrings", () => {
+  const newMenu = [{ id: 1, name: "Steamed Milk", active: true }];
+  assert.deepEqual(getAvailableFlavorPreferences(newMenu), []);
+});

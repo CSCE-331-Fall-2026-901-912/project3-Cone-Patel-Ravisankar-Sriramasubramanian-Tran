@@ -11,6 +11,7 @@ import {
 import { requireRole } from "../middleware/authorize.js";
 import { pool } from "../db.js";
 import { loadCupDesign, saveCupDesign } from "../services/cupDesigns.js";
+import { earnTicketsAvailable, issueEarnTicket } from "../services/earnTickets.js";
 
 // Customer Kiosk rewards: email sign-in with a one-time code, and the signed-in
 // customer's points. Separate from employee Google sign-in (routes/auth.js).
@@ -23,6 +24,7 @@ const MINUTE = 60 * 1000;
 export const IP_LIMITS = {
   sends: { limit: 30, windowMs: 15 * MINUTE },
   checks: { limit: 60, windowMs: 15 * MINUTE },
+  identifies: { limit: 30, windowMs: 15 * MINUTE },
 };
 // Cashier lookups are per signed-in employee, so one register can't be used to
 // probe for which emails are enrolled.
@@ -77,6 +79,8 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
     res.json({
       rewardsAvailable,
       emailAvailable: emailAvailable(),
+      // Returning customers can check in to earn points without a code.
+      checkInAvailable: earnTicketsAvailable(),
       pointsPerDollar: POINTS_PER_DOLLAR,
       tiers: REWARD_TIERS.map((tier) => ({ points: tier.points, discount: tier.discountCents / 100 })),
       resendCooldownSeconds: CODE_RULES.resendCooldownSeconds,
@@ -154,9 +158,33 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
     }
   });
 
-  // GET /api/rewards/lookup?email= - cashier/manager only. Read-only points meter for
-  // a customer at the register: masked email, points and progress. Never creates an
-  // account and returns 404 if the email hasn't enrolled at a kiosk.
+  // POST /api/rewards/identify { email } - kiosk check-in for a returning customer,
+  // no code needed. -> { account, earnTicket, expiresAt }: the earn-only view
+  // (points, rewards, progress; no history) and a ticket that can earn points on
+  // one order. 404 no_account when the email isn't enrolled, so the kiosk can
+  // offer registration. Redeeming still needs /verify/start + /verify/check.
+  router.post("/identify", async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) return fail(res, 400, "Enter a valid email address", "invalid_email");
+    if (!earnTicketsAvailable()) return fail(res, 503, EMAIL_UNAVAILABLE, "email_unavailable");
+    if (ipWait(res, "identifies", req.ip)) return undefined;
+
+    try {
+      if (!(await rewardsTablesReady())) throw unavailableError();
+      const found = await lookupAccountByEmail(email);
+      if (!found) return fail(res, 404, "No rewards account found for that email.", "no_account");
+      const { ticket, expiresAt } = issueEarnTicket({ customerId: found.customerId, channel: "Kiosk" });
+      res.json({ account: found.account, earnTicket: ticket, expiresAt });
+    } catch (error) {
+      sendError(res, error, "Unable to check in to rewards");
+    }
+  });
+
+  // GET /api/rewards/lookup?email= - cashier/manager only. Points meter for a
+  // customer at the register (masked email, points, rewards, progress; no history)
+  // plus an earn-only ticket tied to this employee, so the order can earn points.
+  // Never creates an account; 404 if the email isn't enrolled. earnTicket is null
+  // when REWARDS_CODE_SECRET isn't set. Redeeming still needs email verification.
   router.get("/lookup", requireRole("cashier", "manager"), async (req, res) => {
     const email = normalizeEmail(req.query.email);
     if (!email) return fail(res, 400, "Enter a valid email address", "invalid_email");
@@ -170,11 +198,14 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
 
     try {
       if (!(await rewardsTablesReady())) throw unavailableError();
-      const account = await lookupAccountByEmail(email);
-      if (!account) {
-        return fail(res, 404, "No rewards account found for that email. The customer can join at the kiosk.", "no_account");
+      const found = await lookupAccountByEmail(email);
+      if (!found) {
+        return fail(res, 404, "No rewards account found for that email.", "no_account");
       }
-      res.json({ account });
+      const issued = earnTicketsAvailable()
+        ? issueEarnTicket({ customerId: found.customerId, channel: "Cashier", employeeId: req.employee.employee_id })
+        : null;
+      res.json({ account: found.account, earnTicket: issued?.ticket ?? null, expiresAt: issued?.expiresAt ?? null });
     } catch (error) {
       sendError(res, error, "Unable to look up rewards");
     }

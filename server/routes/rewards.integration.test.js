@@ -43,9 +43,14 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     VALUES (1, 'g-manager', 'manager@example.com', 'Manager')`);
   await pool.query(`INSERT INTO employee (employee_name, role, email, account_id)
     VALUES ('Manager', 'manager', 'manager@example.com', 1)`);
+  await pool.query(`INSERT INTO user_accounts (account_id, google_id, google_email, display_name)
+    VALUES (2, 'g-cashier', 'cashier@example.com', 'Cashier')`);
+  await pool.query(`INSERT INTO employee (employee_name, role, email, account_id)
+    VALUES ('Cashier', 'cashier', 'cashier@example.com', 2)`);
 
   // Mock email sender: remembers the last code "emailed" to each address.
   const inbox = new Map();
+  let emailsSent = 0;
   let mailerFails = false;
   const mailer = {
     configured: true,
@@ -56,13 +61,16 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
       }
       assert.equal(minutes, 5);
       inbox.set(email, code);
+      emailsSent += 1;
     },
   };
 
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.session = req.get("X-Test-Manager") ? { user: { googleId: "g-manager" } } : {};
+    // X-Test-As: "manager" | "cashier" signs the request in as that employee.
+    const as = req.get("X-Test-As") || (req.get("X-Test-Manager") ? "manager" : null);
+    req.session = as ? { user: { googleId: `g-${as}` } } : {};
     next();
   });
   app.use("/api/rewards", createRewardsRouter({ mailer }));
@@ -75,10 +83,11 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     await pool.end();
   });
 
-  async function call(method, path, { body, token, manager } = {}) {
+  async function call(method, path, { body, token, manager, as } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (manager) headers["X-Test-Manager"] = "1";
+    if (as) headers["X-Test-As"] = as;
     const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
     return { status: response.status, data: await response.json().catch(() => ({})) };
   }
@@ -422,5 +431,195 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
       body: { source: "Kiosk", items: [item(1)], rewards: { requestKey: crypto.randomUUID(), redeemPoints: 100 } },
     });
     assert.equal(noToken.status, 401);
+  });
+  // ---- Earn-only check-ins (returning customers, no code) and cashier rewards ----
+  const { issueEarnTicket } = await import("../services/earnTickets.js");
+  const kioskOrder = (rewards, items = [item(2, { toppings: boba })]) =>
+    call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items, rewards } });
+  const cashierOrder = (rewards, { as = "cashier", payment = "Cash", items = [item(2, { toppings: boba })], token } = {}) =>
+    call("POST", "/pos/orders", { as, token, body: { source: "Cashier", payment, items, ...(rewards && { rewards }) } });
+
+  await t.test("kiosk check-in: unknown email -> registration, no email sent", async () => {
+    const sent = emailsSent;
+    const r = await call("POST", "/rewards/identify", { body: { email: "nobody@example.com" } });
+    assert.equal(r.status, 404);
+    assert.equal(r.data.code, "no_account");
+    assert.equal(emailsSent, sent, "checking in never sends a code");
+    assert.equal((await call("POST", "/rewards/identify", { body: { email: "not-an-email" } })).status, 400);
+    const status = await call("GET", "/rewards/status");
+    assert.equal(status.data.checkInAvailable, true);
+  });
+
+  let kioskTicket;
+  await t.test("kiosk check-in: returning customer gets an earn-only view and ticket", async () => {
+    await pool.query("UPDATE rewards_customer SET points_balance = 600 WHERE email = $1", [STORED]); // fixture
+    const sent = emailsSent;
+    const r = await call("POST", "/rewards/identify", { body: { email: "  JAMIE.LEE@example.com " } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(emailsSent, sent, "no code for returning customers");
+    assert.equal(r.data.account.points, 600);
+    assert.equal(r.data.account.verified, false);
+    assert.equal(r.data.account.maskedEmail, "j•••@example.com");
+    assert.equal(r.data.account.history, undefined, "no transaction history without verification");
+    assert.ok(Array.isArray(r.data.account.rewards) && r.data.account.progress);
+    const body = JSON.stringify(r.data);
+    assert.ok(!body.includes("jamie.lee") && !/customer_?id/i.test(body), "no full email or account id");
+    assert.equal(typeof r.data.earnTicket, "string");
+    assert.ok(r.data.expiresAt > Date.now());
+    kioskTicket = r.data.earnTicket;
+  });
+
+  await t.test("earn-only ticket can't read the account, change the cup design or redeem", async () => {
+    assert.equal((await call("GET", "/rewards/account", { token: kioskTicket })).status, 401);
+    assert.equal((await call("GET", "/rewards/cup-design", { token: kioskTicket })).status, 401);
+    assert.equal((await call("PUT", "/rewards/cup-design", { token: kioskTicket, body: { design: {} } })).status, 401);
+    const ordersBefore = await count("orders");
+    for (const redeemPoints of [100, 300, 500]) {
+      const r = await kioskOrder({ earnTicket: kioskTicket, redeemPoints });
+      assert.equal(r.status, 403, `redeem ${redeemPoints}`);
+      assert.equal(r.data.code, "verification_required");
+    }
+    // A bearer token header doesn't upgrade a ticket.
+    const r = await call("POST", "/pos/orders", {
+      token: "A".repeat(43),
+      body: { source: "Kiosk", items: [item(1)], rewards: { earnTicket: kioskTicket, redeemPoints: 100 } },
+    });
+    assert.equal(r.status, 403);
+    assert.equal(await count("orders"), ordersBefore, "refused orders change nothing");
+    assert.equal(await balanceOf(), 600);
+  });
+
+  let earnOrder;
+  await t.test("earn-only kiosk order earns 10 points per $1 once, and replays don't add more", async () => {
+    // $6.75 + $0.75 boba = $7.50 -> 75 points. useCupDesign is ignored without verification.
+    const r = await kioskOrder({ earnTicket: kioskTicket, useCupDesign: true });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.discount, 0);
+    assert.equal(r.data.rewards.pointsEarned, 75);
+    assert.equal(r.data.rewards.pointsRedeemed, 0);
+    assert.equal(r.data.rewards.balance, 675);
+    assert.equal(r.data.cupDesign, undefined, "no saved cup design on earn-only orders");
+    assert.equal(await balanceOf(), 675);
+    earnOrder = r.data;
+
+    const ordersBefore = await count("orders");
+    const replay = await kioskOrder({ earnTicket: kioskTicket });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.data.duplicate, true);
+    assert.equal(replay.data.number, earnOrder.number);
+    assert.equal(await count("orders"), ordersBefore, "the ticket can't pay for a second order");
+    assert.equal(await balanceOf(), 675);
+  });
+
+  await t.test("concurrent submissions with one ticket award points once", async () => {
+    const { data } = await call("POST", "/rewards/identify", { body: { email: EMAIL } });
+    const ordersBefore = await count("orders");
+    const results = await Promise.all([1, 2, 3].map(() => kioskOrder({ earnTicket: data.earnTicket }, [item(1)])));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 200, 201]);
+    assert.equal(new Set(results.map((r) => r.data.number)).size, 1);
+    assert.equal(await count("orders"), ordersBefore + 1);
+    assert.equal(await balanceOf(), 725);
+  });
+
+  await t.test("forged, expired and wrong-place tickets are refused", async () => {
+    const [body, sig] = kioskTicket.split(".");
+    const forged = await kioskOrder({ earnTicket: `${body}.${sig.slice(0, -2)}xx` });
+    assert.equal(forged.status, 401);
+    assert.equal(forged.data.code, "earn_ticket_invalid");
+    const customerId = (await pool.query("SELECT customer_id FROM rewards_customer WHERE email = $1", [STORED])).rows[0].customer_id;
+    const expired = issueEarnTicket({ customerId, channel: "Kiosk", now: Date.now() - 16 * 60 * 1000 });
+    assert.equal((await kioskOrder({ earnTicket: expired.ticket })).status, 401);
+    // A kiosk ticket at the register.
+    assert.equal((await cashierOrder({ earnTicket: kioskTicket })).status, 401);
+    assert.equal(await balanceOf(), 725);
+  });
+
+  let cashierLookup;
+  await t.test("cashier lookup needs an employee and returns an earn-only view and ticket", async () => {
+    assert.equal((await call("GET", `/rewards/lookup?email=${encodeURIComponent(EMAIL)}`)).status, 401);
+    const missing = await call("GET", "/rewards/lookup?email=nobody%40example.com", { as: "cashier" });
+    assert.equal(missing.status, 404);
+    const r = await call("GET", `/rewards/lookup?email=${encodeURIComponent(EMAIL)}`, { as: "cashier" });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.account.points, 725);
+    assert.equal(r.data.account.history, undefined);
+    assert.equal(typeof r.data.earnTicket, "string");
+    cashierLookup = r.data;
+  });
+
+  await t.test("cashier earn-only cash order earns points; ticket is tied to the employee", async () => {
+    assert.equal((await cashierOrder({ earnTicket: cashierLookup.earnTicket }, { as: "manager" })).status, 401,
+      "another employee can't use this cashier's ticket");
+    assert.equal((await kioskOrder({ earnTicket: cashierLookup.earnTicket })).status, 401, "not usable at the kiosk");
+    const redeem = await cashierOrder({ earnTicket: cashierLookup.earnTicket, redeemPoints: 100 });
+    assert.equal(redeem.status, 403, "lookup alone can't spend points");
+    assert.equal(redeem.data.code, "verification_required");
+
+    const r = await cashierOrder({ earnTicket: cashierLookup.earnTicket }, { payment: "Cash" });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.rewards.pointsEarned, 75);
+    assert.equal(r.data.rewards.balance, 800);
+    const sale = await pool.query("SELECT employee_id FROM sale WHERE order_id = $1", [r.data.number]);
+    assert.equal(sale.rows[0].employee_id, 2, "still recorded as the cashier's sale");
+    assert.equal(await balanceOf(), 800);
+  });
+
+  await t.test("cashier card order with verification redeems before tax and earns on the rest", async () => {
+    const lookup = await call("GET", `/rewards/lookup?email=${encodeURIComponent(EMAIL)}`, { as: "cashier" });
+    assert.equal(lookup.data.account.points, 800);
+    const session = await signIn(); // email code, as the customer would read it to the cashier
+    // $5.00 + $7.50 = $12.50, $3 off -> $9.50 -> 95 points; 800 - 300 + 95 = 595
+    const r = await cashierOrder(
+      { requestKey: crypto.randomUUID(), redeemPoints: 300 },
+      { payment: "Card", token: session.token, items: [item(1), item(2, { toppings: boba })] }
+    );
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.discount, 3);
+    assert.equal(r.data.rewards.pointsRedeemed, 300);
+    assert.equal(r.data.rewards.pointsEarned, 95);
+    assert.equal(r.data.rewards.balance, 595);
+    assert.ok(Math.abs(r.data.total - (9.5 + r.data.tax)) < 0.001, "tax after the discount");
+    assert.equal((await call("GET", "/rewards/account", { token: session.token })).status, 401, "sign-in ends with the order");
+
+    // Cancelling one line of this cashier order reverses its share of points.
+    const line = (await pool.query(
+      "SELECT order_id, points_earned, points_redeemed FROM rewards_order_line WHERE order_id = $1", [r.data.orderIds[1]]
+    )).rows[0];
+    const before = await balanceOf();
+    const cancel = await call("POST", "/refunds", { manager: true, body: { orderId: line.order_id, type: "cancellation", reason: "Test" } });
+    assert.equal(cancel.status, 201);
+    assert.deepEqual(cancel.data.rewards, { pointsReversed: line.points_earned, pointsRestored: line.points_redeemed });
+    assert.equal(await balanceOf(), before - line.points_earned + line.points_redeemed);
+    assert.equal((await call("POST", "/refunds", { manager: true, body: { orderId: line.order_id, type: "cancellation", reason: "Again" } })).status, 409);
+  });
+
+  await t.test("refunds of earn-only orders reverse their points", async () => {
+    const before = await balanceOf();
+    const r = await call("POST", "/refunds", { manager: true, body: { orderId: earnOrder.number, type: "cancellation", reason: "Test" } });
+    assert.equal(r.status, 201);
+    assert.deepEqual(r.data.rewards, { pointsReversed: 75, pointsRestored: 0 });
+    assert.equal(await balanceOf(), before - 75);
+  });
+
+  await t.test("new customers register at the cashier with an email code", async () => {
+    const email = "new.customer@example.com";
+    assert.equal((await call("GET", `/rewards/lookup?email=${encodeURIComponent(email)}`, { as: "cashier" })).status, 404);
+    const session = await signIn(email);
+    assert.equal(session.isNew, true);
+    const r = await cashierOrder({ requestKey: crypto.randomUUID(), redeemPoints: 0 }, { token: session.token, items: [item(1)] });
+    assert.equal(r.status, 201);
+    assert.equal(r.data.rewards.pointsEarned, 50);
+    assert.equal(await balanceOf(email), 50);
+  });
+
+  await t.test("guest cashier and kiosk orders are unchanged", async () => {
+    const cash = await cashierOrder(null, { items: [item(1)] });
+    assert.equal(cash.status, 201);
+    assert.equal(cash.data.rewards, undefined);
+    assert.equal(cash.data.discount, 0);
+    const kiosk = await call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items: [item(1)] } });
+    assert.equal(kiosk.status, 201);
+    assert.equal(kiosk.data.rewards, undefined);
+    assert.equal((await cashierOrder(null, { as: null, items: [item(1)] })).status, 401, "cashier orders still need a login");
   });
 });

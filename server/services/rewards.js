@@ -1,11 +1,15 @@
 // Customer rewards data (server/sql/customer_rewards.sql).
-// Loyalty sign-in is separate from employee Google sign-in: a verified customer
-// gets a random bearer token that the kiosk keeps only in memory. The database
-// stores only the token's SHA-256 hash.
+// Loyalty sign-in is separate from employee Google sign-in. Two levels of access:
+// - Verified (email code): a random bearer token, kept only in memory by the
+//   kiosk or cashier screen, that can earn, redeem and use the cup designer. The
+//   database stores only the token's SHA-256 hash.
+// - Earn-only (returning customer who just entered their email): a signed ticket
+//   (earnTickets.js) that can earn points on one order and nothing else.
 import { createHash, randomBytes } from "node:crypto";
 import { pool } from "../db.js";
 import { maskEmail } from "./email.js";
 import { checkEmailCode } from "./emailCodes.js";
+import { readEarnTicket } from "./earnTickets.js";
 import {
   POINTS_PER_DOLLAR, REWARD_TIERS, RewardsError, findTier, planRewards,
   refundAdjustment, rewardOptions, rewardProgress,
@@ -179,6 +183,19 @@ function toAccount(row, history) {
  * @param {number} customerId
  * @returns {Promise<RewardsAccount>}
  */
+/**
+ * What an unverified (earn-only) customer may see: points, rewards and progress,
+ * but no history or other account details.
+ * @param {{ email: string, points_balance: number|string }} row
+ * @returns {{ maskedEmail: string, points: number, pointsPerDollar: number,
+ *   rewards: { points: number, discount: number, available: boolean }[],
+ *   progress: import("./rewardsMath.js").RewardProgress, verified: false }}
+ */
+function toEarnOnlyAccount(row) {
+  const { history, ...view } = toAccount(row, []);
+  return { ...view, verified: false };
+}
+
 export async function loadAccount(client, customerId) {
   const customer = await client.query(
     "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1",
@@ -194,56 +211,79 @@ export async function loadAccount(client, customerId) {
 }
 
 /**
- * Looks up an existing rewards account by email for the cashier's points meter.
- * Read-only: never creates an account, sends a code or signs anyone in.
+ * Finds a returning customer by email, for an earn-only check-in at the kiosk or
+ * a cashier lookup. Read-only: never creates an account, sends a code or signs
+ * anyone in.
  * @param {string} email Normalized email.
  * @param {import("pg").Pool|import("pg").PoolClient} [client]
- * @returns {Promise<RewardsAccount|null>} null when nobody has enrolled with that email.
+ * @returns {Promise<{ customerId: number, account: ReturnType<typeof toEarnOnlyAccount> } | null>}
+ *   null when nobody has enrolled with that email. customerId is for issuing a
+ *   ticket and must not be sent to the client.
  */
 export async function lookupAccountByEmail(email, client = pool) {
   const customer = await client.query(
-    "SELECT customer_id FROM rewards_customer WHERE email = $1",
+    "SELECT customer_id, email, points_balance FROM rewards_customer WHERE email = $1",
     [email]
   );
   if (!customer.rowCount) return null;
-  return loadAccount(client, customer.rows[0].customer_id);
+  return { customerId: customer.rows[0].customer_id, account: toEarnOnlyAccount(customer.rows[0]) };
 }
 
 /* ---------- Checkout (called inside routes/pos.js's order transaction) ---------- */
 
 /**
- * Reads { rewards: { requestKey, redeemPoints } } and the bearer token from a
- * checkout request. requestKey is a UUID the kiosk keeps for retries.
+ * Reads the rewards part of a kiosk or cashier checkout request. Either:
+ * - { earnTicket } from an earn-only check-in: earns points, can't redeem; or
+ * - { requestKey, redeemPoints } with a verified bearer token: earns and redeems.
+ *   requestKey is a UUID the screen keeps for retries.
+ * For cashier orders `req.employee` (set by requireRole) must be the employee
+ * the ticket was issued to.
  * @param {import("express").Request} req
  * @param {string} source "Kiosk" or "Cashier".
- * @returns {{ token: string, requestKey: string, redeemPoints: number }}
- * @throws {RewardsError} 400 for bad input or non-kiosk orders, 401 without a token.
+ * @returns {{ mode: "earn", customerId: number, requestKey: string, redeemPoints: 0 }
+ *   | { mode: "session", token: string, requestKey: string, redeemPoints: number }}
+ * @throws {RewardsError} 400 for bad input, 403 verification_required for a
+ *   redemption without verification, 401 for an ended sign-in or invalid ticket.
  */
 export function readRewardsCheckout(req, source) {
-  const { requestKey, redeemPoints = 0 } = req.body.rewards || {};
-  if (source !== "Kiosk") throw new RewardsError("Rewards can only be used at the kiosk");
+  const { requestKey, redeemPoints = 0, earnTicket } = req.body.rewards || {};
+  if (source !== "Kiosk" && source !== "Cashier") throw new RewardsError("Invalid checkout request");
+  if (redeemPoints !== 0 && !findTier(redeemPoints)) throw new RewardsError("Choose a valid reward");
+
+  if (earnTicket !== undefined) {
+    // Looking an account up proves nothing about who's ordering, so it can only add points.
+    if (redeemPoints !== 0) {
+      throw new RewardsError("Verify your email to redeem points.", 403, "verification_required");
+    }
+    const ticket = readEarnTicket(earnTicket, { channel: source, employeeId: req.employee?.employee_id ?? null });
+    return { mode: "earn", customerId: ticket.customerId, requestKey: ticket.requestKey.toLowerCase(), redeemPoints: 0 };
+  }
+
   if (typeof requestKey !== "string" || !UUID_PATTERN.test(requestKey)) {
     throw new RewardsError("Invalid checkout request");
   }
-  if (redeemPoints !== 0 && !findTier(redeemPoints)) throw new RewardsError("Choose a valid reward");
   const token = readBearerToken(req);
   if (!token) throw sessionEnded();
-  return { token, requestKey: requestKey.toLowerCase(), redeemPoints };
+  return { mode: "session", token, requestKey: requestKey.toLowerCase(), redeemPoints };
 }
 
 /**
- * Starts the rewards part of a checkout inside the order transaction. Locks the
- * session row, then the customer row (always in that order), so concurrent
- * checkouts can't spend or earn the same points twice.
+ * Starts the rewards part of a checkout inside the order transaction. A verified
+ * checkout locks the session row, then the customer row (always in that order);
+ * an earn-only one locks just the customer row. Either way concurrent checkouts
+ * can't spend or earn the same points twice.
  * @param {import("pg").PoolClient} client In a transaction.
- * @param {{ token: string, requestKey: string, redeemPoints: number }} request
- * @returns {Promise<{ replay: object } | { sessionId: number, customerId: number,
+ * @param {ReturnType<typeof readRewardsCheckout>} request
+ * @returns {Promise<{ replay: object } | { sessionId: number|null, customerId: number,
  *   requestKey: string, redeemPoints: number, balance: number, email: string }>}
  *   `replay` is the original response when this requestKey was already placed.
+ *   sessionId is null for an earn-only checkout.
  * @throws {RewardsError} 401 when the sign-in has ended, 503 before the migration.
  */
-export async function beginRewardsCheckout(client, { token, requestKey, redeemPoints }) {
+export async function beginRewardsCheckout(client, request) {
   if (!(await rewardsTablesReady(client))) throw unavailableError();
+  if (request.mode === "earn") return beginEarnOnlyCheckout(client, request);
+  const { token, requestKey, redeemPoints } = request;
 
   const session = await client.query(
     `SELECT session_id, customer_id,
@@ -278,6 +318,38 @@ export async function beginRewardsCheckout(client, { token, requestKey, redeemPo
     customerId,
     requestKey,
     redeemPoints,
+    balance: Number(customer.rows[0].points_balance),
+    email: customer.rows[0].email,
+  };
+}
+
+/** Earn-only part of beginRewardsCheckout: no session, never redeems. */
+async function beginEarnOnlyCheckout(client, { customerId, requestKey }) {
+  const customer = await client.query(
+    "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1 FOR UPDATE",
+    [customerId]
+  );
+  if (!customer.rowCount) {
+    throw new RewardsError("Your rewards check-in has ended. Enter your email again or check out as a guest.", 401, "earn_ticket_invalid");
+  }
+
+  // The ticket's checkout key was already used: replay that order, never award twice.
+  const previous = await client.query(
+    "SELECT customer_id, response_json FROM rewards_checkout WHERE request_key = $1",
+    [requestKey]
+  );
+  if (previous.rowCount) {
+    if (previous.rows[0].customer_id !== customerId) {
+      throw new RewardsError("Invalid checkout request", 409, "duplicate_checkout");
+    }
+    return { replay: { ...previous.rows[0].response_json, duplicate: true } };
+  }
+
+  return {
+    sessionId: null,
+    customerId,
+    requestKey,
+    redeemPoints: 0,
     balance: Number(customer.rows[0].points_balance),
     email: customer.rows[0].email,
   };
@@ -348,11 +420,14 @@ export async function finishRewardsCheckout(client, context, plan, orderIds, res
     "UPDATE rewards_customer SET points_balance = $1 WHERE customer_id = $2",
     [balance, context.customerId]
   );
-  // Completing an order ends the sign-in so the next customer can't use it.
-  await client.query(
-    "UPDATE rewards_session SET revoked_at = CURRENT_TIMESTAMP WHERE session_id = $1",
-    [context.sessionId]
-  );
+  // Completing an order ends a verified sign-in so the next customer can't use it.
+  // (An earn-only ticket can't pay for another order: its checkout key is now used.)
+  if (context.sessionId != null) {
+    await client.query(
+      "UPDATE rewards_session SET revoked_at = CURRENT_TIMESTAMP WHERE session_id = $1",
+      [context.sessionId]
+    );
+  }
   return fullResponse;
 }
 

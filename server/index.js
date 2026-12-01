@@ -20,6 +20,7 @@ import weatherRouter from "./routes/weather.js";
 import employeesRouter from "./routes/employees.js";
 import refundsRouter, { ensureRefundTable } from "./routes/refunds.js";
 import { ensureCupDesignTables } from "./services/cupDesigns.js";
+import { ensureMenuImageTable } from "./services/menuImages.js";
 
 const app = express();
 
@@ -222,6 +223,9 @@ ensureRefundTable().catch((error) =>
 // tables (server/sql/customer_rewards.sql); without those, cup designs stay off.
 ensureCupDesignTables().catch((error) =>
   console.error("Could not create cup design tables:", error.message)
+);
+ensureMenuImageTable().catch((error) =>
+  console.error("Could not create the menu photo table:", error.message)
 );
 
 app.listen(PORT, () => {

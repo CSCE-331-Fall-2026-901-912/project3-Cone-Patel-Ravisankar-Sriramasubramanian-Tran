@@ -17,10 +17,12 @@ import "./OrderReview.css";
  * @param {() => void} props.onConfirm Places the order.
  * @param {boolean} [props.submitting]
  * @param {string} [props.submitError]
- * @param {{ account: object|null, redeemPoints: number, onChooseReward: (points: number) => void,
+ * @param {{ account: object|null, verified?: boolean, onVerify?: (() => void)|null,
+ *   redeemPoints: number, onChooseReward: (points: number) => void,
  *   onSignIn: (() => void)|null, cupDesign?: object|null, useCupDesign?: boolean,
  *   onToggleCupDesign?: (use: boolean) => void } | null} [props.rewards] Signed-in rewards
- *   customer, reward choice and (once unlocked and saved) their custom cup.
+ *   customer, reward choice and (once unlocked and saved) their custom cup. An
+ *   unverified (earn-only) customer sees the rewards but must verify to choose one.
  *   Totals are previews; the server decides the final discount.
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
@@ -130,7 +132,7 @@ export default function OrderReview({
                     {t("No reward this time")}
                   </label>
                   {rewardChoices(account.points, subtotal).map((choice) => {
-                    const usable = choice.enoughPoints && choice.fitsOrder;
+                    const usable = choice.enoughPoints && choice.fitsOrder && rewards.verified;
                     return (
                       <label key={choice.points} className={`rewards-option ${usable ? "" : "rewards-option-disabled"}`}>
                         <input
@@ -150,6 +152,16 @@ export default function OrderReview({
                       </label>
                     );
                   })}
+                  {!rewards.verified && (
+                    <p className="small rewards-verify-note">
+                      {t("Verify your email to use a reward.")}
+                      {rewards.onVerify && (
+                        <> <button type="button" className="btn btn-small" onClick={rewards.onVerify} disabled={submitting}>
+                          {t("Verify to redeem")}
+                        </button></>
+                      )}
+                    </p>
+                  )}
                 </fieldset>
               )}
               {account && rewards.cupDesign && (

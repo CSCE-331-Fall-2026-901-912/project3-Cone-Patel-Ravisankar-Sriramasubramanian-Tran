@@ -274,6 +274,18 @@ export default function CustomerKiosk() {
       "Points redeemed",
       "New balance",
       "Your rewards sign-in ended. Sign in again or place the order as a guest.",
+      "Continue",
+      "points for every $1. New here? We'll email you a code to join.",
+      "Verify to redeem",
+      "Emailing you a code…",
+      "To use your points, verify it's you with a code we email you.",
+      "Welcome! Let's get you enrolled",
+      "You'll earn points on this order. To use a reward, verify your email when you review your order.",
+      "Verify your email to use a reward.",
+      "You're earning points on this order. Verify your email to use a reward.",
+      "Your rewards check-in has ended. Enter your email again or check out as a guest.",
+      "Verify your email to redeem points.",
+      "No rewards account found for that email.",
       "Are you still there?",
       "For your privacy, we'll sign you out of rewards in",
       "seconds.",
@@ -535,8 +547,12 @@ export default function CustomerKiosk() {
 
   // Customer rewards. The sign-in token is kept only in memory.
   const [rewardsStatus, setRewardsStatus] = useState(null);
-  const [rewardsSession, setRewardsSession] = useState(null); // { token, expiresAt, account }
+  // Verified: { token, expiresAt, account, verified: true }. Earn-only check-in:
+  // { earnTicket, email, expiresAt, account, verified: false } (email is kept only
+  // so the customer can verify to redeem, and is cleared with everything else).
+  const [rewardsSession, setRewardsSession] = useState(null);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false); // earn-only customer verifying to redeem
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [rewardsNotice, setRewardsNotice] = useState("");
   const [idleCountdown, setIdleCountdown] = useState(null);
@@ -578,6 +594,7 @@ export default function CustomerKiosk() {
     checkoutKeyRef.current = null;
     setRewardsSession(null);
     setSignInOpen(false);
+    setVerifyOpen(false);
     setRedeemPoints(0);
     setRewardsNotice(notice);
     setCupDesignInfo(null);
@@ -607,7 +624,7 @@ export default function CustomerKiosk() {
   }, [rewardsSession]);
 
   // Inactivity: warn, then reset the kiosk for the next customer.
-  const rewardsActive = Boolean(rewardsSession || signInOpen || confirmation?.rewards);
+  const rewardsActive = Boolean(rewardsSession || signInOpen || verifyOpen || confirmation?.rewards);
   useEffect(() => {
     if (!rewardsActive) {
       setIdleCountdown(null);
@@ -655,8 +672,18 @@ export default function CustomerKiosk() {
   }
 
   function handleSignedIn(session) {
-    setRewardsSession({ token: session.token, expiresAt: session.expiresAt, account: session.account });
+    setRewardsSession(session.earnTicket
+      ? {
+        earnTicket: session.earnTicket,
+        email: session.email,
+        expiresAt: session.expiresAt,
+        account: session.account,
+        verified: false,
+      }
+      : { token: session.token, expiresAt: session.expiresAt, account: session.account, verified: true });
+    checkoutKeyRef.current = null;
     setSignInOpen(false);
+    setVerifyOpen(false);
     setRedeemPoints(0);
     setRewardsNotice("");
   }
@@ -742,7 +769,10 @@ export default function CustomerKiosk() {
     setSubmitting(true);
     setSubmitError("");
     let rewards = null;
-    if (rewardsSession) {
+    if (rewardsSession && !rewardsSession.verified) {
+      // Earn-only: the ticket carries its own one-time checkout key.
+      rewards = { earnTicket: rewardsSession.earnTicket };
+    } else if (rewardsSession) {
       // The same key is reused if this checkout is retried, so it can't count twice.
       checkoutKeyRef.current ??= crypto.randomUUID();
       rewards = {
@@ -766,7 +796,7 @@ export default function CustomerKiosk() {
         setSubmitError(t("Your rewards sign-in ended. Sign in again or place the order as a guest."));
       } else {
         setSubmitError(`Order not submitted: ${t(error.message)}`);
-        if (rewards && error.status === 400) {
+        if (rewards?.token && error.status === 400) {
           // Points may have changed; show the current balance.
           fetchRewardsAccount(rewards.token)
             .then(({ account }) => setRewardsSession((current) => current && { ...current, account }))
@@ -782,6 +812,14 @@ export default function CustomerKiosk() {
     <>
       {signInOpen && (
         <RewardsSignIn onSignedIn={handleSignedIn} onCancel={() => setSignInOpen(false)} t={t} />
+      )}
+      {verifyOpen && rewardsSession?.email && (
+        <RewardsSignIn
+          verifyEmail={rewardsSession.email}
+          onSignedIn={handleSignedIn}
+          onCancel={() => setVerifyOpen(false)}
+          t={t}
+        />
       )}
       {idleCountdown !== null && (
         <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rewards-idle-title">
@@ -800,7 +838,13 @@ export default function CustomerKiosk() {
       )}
     </>
   );
-  const canSignIn = Boolean(rewardsStatus?.rewardsAvailable && rewardsStatus?.emailAvailable);
+  // Returning customers can check in without email; new ones and redemptions need it.
+  const canSignIn = Boolean(rewardsStatus?.rewardsAvailable &&
+    (rewardsStatus?.emailAvailable || rewardsStatus?.checkInAvailable));
+  // Earn-only customers can verify (by email code) to redeem points or design a cup.
+  const onVerify = rewardsSession && !rewardsSession.verified && rewardsStatus?.emailAvailable
+    ? () => setVerifyOpen(true)
+    : null;
 
   function handleCupSaved(design) {
     setCupDesignInfo((current) => current && { ...current, design });
@@ -837,6 +881,8 @@ export default function CustomerKiosk() {
           submitError={submitError}
           rewards={{
             account: rewardsSession?.account ?? null,
+            verified: Boolean(rewardsSession?.verified),
+            onVerify,
             redeemPoints,
             onChooseReward: setRedeemPoints,
             onSignIn: canSignIn ? () => setSignInOpen(true) : null,
@@ -1084,6 +1130,8 @@ export default function CustomerKiosk() {
           <RewardsPanel
             status={rewardsStatus}
             account={rewardsSession?.account ?? null}
+            verified={Boolean(rewardsSession?.verified)}
+            onVerify={onVerify}
             onSignIn={() => setSignInOpen(true)}
             onSignOut={() => clearRewards()}
             cupDesign={cupDesignInfo}

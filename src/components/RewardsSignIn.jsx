@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
-import { checkVerification, isValidEmail, POINTS_PER_DOLLAR, startVerification } from "../data/rewards.js";
+import { checkInRewards, checkVerification, isValidEmail, POINTS_PER_DOLLAR, startVerification } from "../data/rewards.js";
 import "./Rewards.css";
 
 // Quick buttons so touch-screen customers type less.
 const EMAIL_DOMAINS = ["@gmail.com", "@tamu.edu", "@yahoo.com", "@outlook.com"];
 
 /**
- * Rewards sign-in dialog for the kiosk: email -> 6-digit emailed code -> account.
- * The email address stays in this component only and is gone when it closes.
+ * Rewards dialog for the kiosk.
+ * - Returning customers enter their email and are checked in without a code
+ *   (earn-only: they earn points on this order but can't redeem).
+ * - New customers get a 6-digit email code to join (a verified sign-in).
+ * - With `verifyEmail`, a checked-in customer verifies with a code so they can redeem.
+ * The email address is only passed back for a check-in, so the kiosk can verify
+ * it later; the kiosk forgets it when the customer is done.
  * @param {object} props
- * @param {(session: { token: string, expiresAt: number, isNew: boolean, account: object }) => void} props.onSignedIn
+ * @param {(session: { token?: string, earnTicket?: string, expiresAt: number, isNew?: boolean,
+ *   account: object, email?: string }) => void} props.onSignedIn A verified sign-in has
+ *   `token`; an earn-only check-in has `earnTicket` and `email`.
  * @param {() => void} props.onCancel Also used for "Continue as guest".
+ * @param {string} [props.verifyEmail] Skip check-in and email a code to this address.
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
-export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text }) {
-  const [step, setStep] = useState("email"); // email | code | welcome
-  const [email, setEmail] = useState("");
+export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (text) => text }) {
+  const [step, setStep] = useState(verifyEmail ? "sending" : "email"); // sending | email | code | welcome
+  const [email, setEmail] = useState(verifyEmail ?? "");
+  const [newMember, setNewMember] = useState(false);
   const [code, setCode] = useState("");
   const [maskedEmail, setMaskedEmail] = useState("");
   const [expiresAt, setExpiresAt] = useState(0);
@@ -59,13 +68,46 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
     setError(t(err.message));
   }
 
-  async function sendCode(event) {
+  // Verifying to redeem: email the code straight away (once, even if React runs
+  // mount effects twice in development).
+  const autoSentRef = useRef(false);
+  useEffect(() => {
+    if (!verifyEmail || autoSentRef.current) return;
+    autoSentRef.current = true;
+    sendCode(undefined, verifyEmail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Returning customers are checked in without a code; new ones join with one.
+  async function submitEmail(event) {
     event?.preventDefault();
     if (busy || !isValidEmail(email)) return;
     setBusy(true);
     setError("");
+    let isNewEmail = false;
     try {
-      const data = await startVerification(email.trim());
+      const checkIn = await checkInRewards(email);
+      setSession({ ...checkIn, email: email.trim().toLowerCase() });
+      setStep("welcome");
+    } catch (err) {
+      if (err.status === 404 && err.code === "no_account") isNewEmail = true;
+      else showError(err);
+    } finally {
+      setBusy(false);
+    }
+    if (isNewEmail) {
+      setNewMember(true);
+      await sendCode(undefined, email, true);
+    }
+  }
+
+  async function sendCode(event, address = email, force = false) {
+    event?.preventDefault();
+    if ((busy && !force) || !isValidEmail(address)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await startVerification(address.trim());
       setMaskedEmail(data.maskedEmail);
       setExpiresAt(Date.now() + data.expiresInMinutes * 60 * 1000);
       setNow(Date.now());
@@ -89,6 +131,10 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
       const result = await checkVerification(email.trim(), fullCode);
       setEmail("");
       setCode("");
+      if (verifyEmail) {
+        onSignedIn(result); // already welcomed at check-in
+        return;
+      }
       setSession(result);
       setStep("welcome");
     } catch (err) {
@@ -149,11 +195,34 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="rewards-signin-title">
       <div className="dialog rewards-dialog">
+        {step === "sending" && (
+          <>
+            <h2 id="rewards-signin-title" ref={headingRef} tabIndex={-1}>{t("Verify to redeem")}</h2>
+            <p className="muted" role="status">
+              {busy ? t("Emailing you a code…") : t("To use your points, verify it's you with a code we email you.")}
+            </p>
+            {error && <p className="rewards-error" role="alert">{error}</p>}
+            <div className="rewards-actions">
+              <button type="button" className="btn btn-lg" onClick={cancel} disabled={busy}>
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => sendCode()}
+                disabled={busy || emailDown || resendIn > 0}
+              >
+                {resendIn > 0 ? `${t("Wait")} ${resendIn}s` : t("Email me a code")}
+              </button>
+            </div>
+          </>
+        )}
+
         {step === "email" && (
-          <form onSubmit={sendCode} className="rewards-form" noValidate>
+          <form onSubmit={submitEmail} className="rewards-form" noValidate>
             <h2 id="rewards-signin-title" ref={headingRef} tabIndex={-1}>{t("Boba Bliss Rewards")}</h2>
             <p className="muted">
-              {t("Enter your email to earn")} {POINTS_PER_DOLLAR} {t("points for every $1. We'll email you a code to sign in.")}
+              {t("Enter your email to earn")} {POINTS_PER_DOLLAR} {t("points for every $1. New here? We'll email you a code to join.")}
             </p>
             <label className="rewards-email-label">
               {t("Email address")}
@@ -193,7 +262,7 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
                 className="btn btn-primary btn-lg"
                 disabled={busy || !emailValid || emailDown || resendIn > 0}
               >
-                {busy ? t("Sending…") : resendIn > 0 ? `${t("Wait")} ${resendIn}s` : t("Email me a code")}
+                {busy ? t("Checking…") : resendIn > 0 ? `${t("Wait")} ${resendIn}s` : t("Continue")}
               </button>
             </div>
             <p className="muted small">{t("We only use your email for rewards sign-in codes.")}</p>
@@ -202,7 +271,9 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
 
         {step === "code" && (
           <>
-            <h2 id="rewards-signin-title" ref={headingRef} tabIndex={-1}>{t("Enter your code")}</h2>
+            <h2 id="rewards-signin-title" ref={headingRef} tabIndex={-1}>
+              {verifyEmail ? t("Verify to redeem") : newMember ? t("Welcome! Let's get you enrolled") : t("Enter your code")}
+            </h2>
             <p className="muted">
               {t("We emailed a 6-digit code to")} <strong>{maskedEmail}</strong>.
             </p>
@@ -226,9 +297,11 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
               <button type="button" className="btn" onClick={() => sendCode()} disabled={busy || resendIn > 0 || emailDown}>
                 {resendIn > 0 ? `${t("Resend code in")} ${resendIn}s` : t("Resend code")}
               </button>
-              <button type="button" className="btn" onClick={changeEmail} disabled={busy}>
-                {t("Change email")}
-              </button>
+              {!verifyEmail && (
+                <button type="button" className="btn" onClick={changeEmail} disabled={busy}>
+                  {t("Change email")}
+                </button>
+              )}
               <button type="button" className="btn" onClick={cancel} disabled={busy}>
                 {t("Cancel")}
               </button>
@@ -246,6 +319,11 @@ export default function RewardsSignIn({ onSignedIn, onCancel, t = (text) => text
                 ? `${t("Your Boba Bliss Rewards account is ready. You'll earn")} ${POINTS_PER_DOLLAR} ${t("points for every $1 on this order.")}`
                 : `${t("You have")} ${session.account.points} ${t("points.")}`}
             </p>
+            {session.earnTicket && (
+              <p className="muted small">
+                {t("You'll earn points on this order. To use a reward, verify your email when you review your order.")}
+              </p>
+            )}
             <div className="rewards-actions">
               <button type="button" className="btn btn-primary btn-lg" autoFocus onClick={() => onSignedIn(session)}>
                 {t("Start ordering")}

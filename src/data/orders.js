@@ -70,15 +70,16 @@ export async function refreshOrders() {
  * @param {"Kiosk"|"Cashier"} options.source
  * @param {string|null} [options.employee]
  * @param {"Card"|"Cash"} [options.payment]
- * @param {{ token: string, requestKey: string, redeemPoints: number, useCupDesign?: boolean } | null}
- *   [options.rewards] Kiosk only, for a signed-in rewards customer. The server decides the
- *   discount and points, and whether their saved cup design can go on the order.
+ * @param {{ token: string, requestKey: string, redeemPoints: number, useCupDesign?: boolean }
+ *   | { earnTicket: string } | null} [options.rewards] Kiosk or cashier rewards customer:
+ *   a verified sign-in (token; can redeem and use the saved cup design) or an earn-only
+ *   check-in (earnTicket; earns points only). The server decides the discount and points.
  * @returns {Promise<object>} { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
  * @throws {Error} With `status` and `code` from the server when the order is refused.
  */
 export async function placeOrder(items, { source, employee = null, payment = "Card", rewards = null }) {
   const headers = { "Content-Type": "application/json" };
-  if (rewards) headers.Authorization = `Bearer ${rewards.token}`;
+  if (rewards?.token) headers.Authorization = `Bearer ${rewards.token}`;
   const response = await fetch(`${API_URL}/api/pos/orders`, {
     method: "POST",
     credentials: "include", // cashier orders are tied to the logged-in employee
@@ -86,11 +87,13 @@ export async function placeOrder(items, { source, employee = null, payment = "Ca
     body: JSON.stringify({
       items, source, employee, payment,
       ...(rewards && {
-        rewards: {
-          requestKey: rewards.requestKey,
-          redeemPoints: rewards.redeemPoints,
-          useCupDesign: Boolean(rewards.useCupDesign),
-        },
+        rewards: rewards.earnTicket
+          ? { earnTicket: rewards.earnTicket }
+          : {
+            requestKey: rewards.requestKey,
+            redeemPoints: rewards.redeemPoints,
+            useCupDesign: Boolean(rewards.useCupDesign),
+          },
       }),
     }),
   });

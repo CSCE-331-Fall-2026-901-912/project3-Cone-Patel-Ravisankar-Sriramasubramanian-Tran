@@ -50,6 +50,25 @@ export function fetchRewardsStatus() {
   return request("/status");
 }
 
+/**
+ * @typedef {object} EarnOnlyCheckIn A returning customer who entered their email
+ *   but hasn't verified it this visit: can earn points on one order, can't redeem.
+ * @property {object} account Points, rewards and progress (`verified: false`, no history).
+ * @property {string} earnTicket Signed, single-order ticket for placeOrder.
+ * @property {number} expiresAt Milliseconds since the epoch.
+ */
+
+/**
+ * Kiosk check-in for a returning customer, no code needed: POST /api/rewards/identify.
+ * @param {string} email
+ * @returns {Promise<EarnOnlyCheckIn>}
+ * @throws {Error} With `status` 404 and `code` "no_account" when the email isn't
+ *   enrolled (offer registration), or the server's message otherwise.
+ */
+export function checkInRewards(email) {
+  return request("/identify", { method: "POST", body: { email: email.trim() } });
+}
+
 // POST /api/rewards/verify/start { email } -> { maskedEmail, resendAfter, expiresInMinutes }
 export function startVerification(email) {
   return request("/verify/start", { method: "POST", body: { email } });
@@ -99,12 +118,14 @@ export function rewardChoices(points, subtotal) {
 }
 
 /**
- * Cashier-only, read-only points lookup: GET /api/rewards/lookup?email= (employee
- * session cookie). Resolves to the customer's account; rejects with the server's
- * message (`status` 404 when they haven't joined rewards at a kiosk).
+ * Cashier-only lookup: GET /api/rewards/lookup?email= (employee session cookie).
+ * Resolves to the earn-only view plus a ticket tied to the signed-in employee
+ * (earnTicket is null when earning isn't configured). Rejects with the server's
+ * message (`status` 404 when the email isn't enrolled).
  * @param {string} email
- * @returns {Promise<{ maskedEmail: string, points: number, progress: object,
- *   rewards: { points: number, discount: number, available: boolean }[] }>}
+ * @returns {Promise<{ account: { maskedEmail: string, points: number, progress: object,
+ *   rewards: { points: number, discount: number, available: boolean }[], verified: false },
+ *   earnTicket: string|null, expiresAt: number|null }>}
  */
 export async function lookupRewardsAccount(email) {
   let response;
@@ -122,5 +143,5 @@ export async function lookupRewardsAccount(email) {
     error.code = data.code;
     throw error;
   }
-  return data.account;
+  return data;
 }

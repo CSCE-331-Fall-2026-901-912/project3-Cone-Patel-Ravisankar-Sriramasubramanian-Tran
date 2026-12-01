@@ -1,6 +1,5 @@
 // Drink recommendations for the kiosk's preference quiz (PreferenceQuiz.jsx).
-// Flavors are tagged by drink name because the menu table has no flavor column,
-// so new drinks need an entry in FLAVOR_TAGS_BY_DRINK_NAME to match a flavor.
+// Infer flavors from current database menu names; the menu has no flavor column.
 
 export const FLAVOR_PREFERENCES = [
   { id: "fruit", label: "Fruit" },
@@ -16,31 +15,28 @@ export const FLAVOR_PREFERENCES = [
   { id: "wintermelon", label: "Wintermelon" },
 ];
 
-const FLAVOR_TAGS_BY_DRINK_NAME = {
-  "classic black tea": ["tea"],
-  "classic green tea": ["tea"],
-  "classic milk tea": ["tea"],
-  "classic pearl milk tea": ["tea"],
-  "coffee milk tea": ["coffee", "tea"],
-  "honey milk tea": ["honey", "tea"],
-  "lemon green tea": ["fruit", "tea"],
-  "mango green tea": ["fruit", "tea"],
-  "mango ice blended": ["fruit"],
-  "matcha milk tea": ["matcha", "tea"],
-  "matcha red bean ice blended": ["matcha", "red-bean"],
-  "oolong tea": ["tea"],
-  "oreo ice blended": ["oreo"],
-  "passion fruit green tea": ["fruit", "tea"],
-  "peach green tea": ["fruit", "tea"],
-  "pumpkin coffee": ["coffee", "pumpkin"],
-  "pumpkin spice milk tea": ["pumpkin", "tea"],
-  "strawberry green tea": ["fruit", "tea"],
-  "taro ice blended": ["taro"],
-  "taro pearl milk tea": ["taro", "tea"],
-  "thai pearl milk tea": ["tea"],
-  "tropical paradise": ["tropical"],
-  "wintermelon tea": ["tea", "wintermelon"],
+// Match flavor words, not individual menu records. These are classification
+// rules, not a list of drinks; new menu names work without adding entries.
+const FLAVOR_PATTERNS = {
+  fruit: /\b(fruit|mango|lemon|peach|strawberry|passion fruit|pineapple|lychee|apple|orange|grape|watermelon|blueberry|raspberry|kiwi|guava|berry)\b/i,
+  tea: /\btea\b/i,
+  coffee: /\b(coffee|espresso|latte|mocha)\b/i,
+  honey: /\bhoney\b/i,
+  matcha: /\bmatcha\b/i,
+  oreo: /\boreo\b/i,
+  pumpkin: /\bpumpkin\b/i,
+  "red-bean": /\bred[ -]bean\b/i,
+  taro: /\btaro\b/i,
+  tropical: /\btropical\b/i,
+  wintermelon: /\bwinter[ -]?melon\b/i,
 };
+
+function getFlavorTags(drink) {
+  const name = normalizeName(drink.name);
+  return Object.entries(FLAVOR_PATTERNS)
+    .filter(([, pattern]) => pattern.test(name))
+    .map(([tag]) => tag);
+}
 
 function normalizeName(name) {
   return String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -56,7 +52,7 @@ export function getAvailableFlavorPreferences(menu) {
   const availableTags = new Set(
     menu
       .filter((drink) => drink.active === true)
-      .flatMap((drink) => FLAVOR_TAGS_BY_DRINK_NAME[normalizeName(drink.name)] ?? [])
+      .flatMap((drink) => getFlavorTags(drink))
   );
 
   return FLAVOR_PREFERENCES.filter((preference) => availableTags.has(preference.id));
@@ -74,8 +70,7 @@ export function rankDrinks(menu, preferences = {}) {
   return menu
     .filter((drink) => drink.active === true)
     .map((drink) => {
-      const name = normalizeName(drink.name);
-      const flavorTags = FLAVOR_TAGS_BY_DRINK_NAME[name] ?? [];
+      const flavorTags = getFlavorTags(drink);
       const matchedCategory = Boolean(
         preferences.category && drink.category === preferences.category
       );

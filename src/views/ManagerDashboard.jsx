@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
-import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
-import MenuPhotoCell from "../components/MenuPhotoCell.jsx";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
-import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, INVENTORY_KEYS, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
+import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
 import EmployeesTab from "../components/EmployeesTab.jsx";
 import { useLive, money } from "../data/store.js";
 import ShiftReport from "../components/ShiftReport.jsx";
@@ -16,11 +14,33 @@ const TABS = ["Overview", "Reports", "Orders", "Menu", "Inventory", "Employees",
 /**
  * Manager dashboard with tabs. Overview, Reports and Orders read the shared
  * order cache (the last 14 days, max 500 orders, from GET /api/pos/orders).
- * Menu and Employees edit the database directly. Inventory is browser-local
- * (see src/data/inventory.js).
+ * Menu, Employees and Inventory use the database. Restock history is browser-local.
  */
 export default function ManagerDashboard() {
   const [tab, setTab] = useState("Overview");
+  const [inventory, setInventory] = useState([]);
+  const [inventoryError, setInventoryError] = useState("");
+  const [inventoryLoading, setInventoryLoading] = useState(true);
+  useEffect(() => {
+    if (!["Overview", "Reports", "Inventory"].includes(tab)) return;
+    const controller = new AbortController();
+    setInventoryLoading(true);
+    setInventoryError("");
+    getInventory(controller.signal).then((items) => {
+      if (!controller.signal.aborted) setInventory(items);
+    }).catch((error) => {
+      if (!controller.signal.aborted) setInventoryError(error.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setInventoryLoading(false);
+    });
+    return () => controller.abort();
+  }, [tab]);
+
+  function acceptInventoryItem(item) {
+    setInventory((items) => items.some((i) => i.id === item.id)
+      ? items.map((i) => i.id === item.id ? item : i) : [...items, item]);
+  }
+  const inventoryReady = !inventoryLoading && !inventoryError;
 
   return (
     <div className="manager">
@@ -40,11 +60,13 @@ export default function ManagerDashboard() {
       </nav>
       <main className="manager-main">
         <h1>{tab}</h1>
-        {tab === "Overview" && <Overview />}
-        {tab === "Reports" && <Reports />}
+        {["Overview", "Reports", "Inventory"].includes(tab) && inventoryLoading && <p role="status">Loading inventory…</p>}
+        {["Overview", "Reports", "Inventory"].includes(tab) && inventoryError && <p role="alert">Unable to load inventory: {inventoryError}. Switch tabs to retry.</p>}
+        {tab === "Overview" && <Overview inventory={inventoryReady ? inventory : null} />}
+        {tab === "Reports" && <Reports inventory={inventoryReady ? inventory : null} />}
         {tab === "Orders" && <Orders />}
         {tab === "Menu" && <MenuTab />}
-        {tab === "Inventory" && <InventoryTab />}
+        {tab === "Inventory" && inventoryReady && <InventoryTab inventory={inventory} onSaved={acceptInventoryItem} />}
         {tab === "Employees" && <EmployeesTab />}
         {tab === "Shifts" && <ShiftReport />}
       </main>
@@ -55,14 +77,13 @@ export default function ManagerDashboard() {
 /* ---------------- Overview ---------------- */
 
 /** Today's revenue (after refunds), top drinks, low stock and the forecast. */
-function Overview() {
+function Overview({ inventory }) {
   const orders = useLive(getAllOrders, ORDER_KEYS);
-  const inventory = useLive(getInventory, INVENTORY_KEYS);
 
   const startOfDay = new Date().setHours(0, 0, 0, 0);
   const today = orders.filter((o) => o.placedAt >= startOfDay);
   const revenue = today.reduce((sum, o) => sum + netTotal(o), 0); // after refunds
-  const lowStock = inventory.filter(isLowStock);
+  const lowStock = (inventory ?? []).filter(isLowStock);
 
   // Drinks sold today, most popular first.
   const counts = {};
@@ -105,7 +126,7 @@ function Overview() {
 
         <section className="panel">
           <h2>Low stock</h2>
-          {lowStock.length === 0 ? (
+          {!inventory ? <p className="muted">Inventory unavailable.</p> : lowStock.length === 0 ? (
             <p className="muted">Everything is above its minimum.</p>
           ) : (
             <ul className="plain-list">
@@ -152,9 +173,8 @@ function localDateKey(timestamp) {
  * the shared order cache, so only dates within the orders feed's window
  * (last 14 days, max 500 orders) have data.
  */
-function Reports() {
+function Reports({ inventory }) {
   const orders = useLive(getAllOrders, ORDER_KEYS);
-  const inventory = useLive(getInventory, INVENTORY_KEYS);
   const [date, setDate] = useState(() => localDateKey(Date.now()));
 
   // Orders placed on the selected date
@@ -227,7 +247,7 @@ function Reports() {
     ...productRows.map((p) => p.quantity)
   );
 
-  const lowStock = inventory.filter(isLowStock);
+  const lowStock = (inventory ?? []).filter(isLowStock);
 
   // Aggregate orders by local calendar date for the selected seven-day period.
   const revenueTrend = Array.from({ length: 7 }, (_, index) => {
@@ -428,8 +448,7 @@ function Reports() {
         </p>
 
         <p>
-          {lowStock.length} of {inventory.length} inventory
-          items are below minimum.
+          {inventory ? `${lowStock.length} of ${inventory.length} inventory items are below minimum.` : "Inventory unavailable."}
         </p>
 
         <div className="table-wrap">
@@ -444,14 +463,14 @@ function Reports() {
             </thead>
 
             <tbody>
-              {inventory.map((item) => (
+              {(inventory ?? []).map((item) => (
                 <tr key={item.id}>
                   <td>{item.name}</td>
                   <td className="num">
                     {item.quantity} {item.unit}
                   </td>
                   <td className="num">
-                    {item.minimum} {item.unit}
+                    {item.minimum == null ? "—" : `${item.minimum} ${item.unit}`}
                   </td>
                   <td>
                     {isLowStock(item) ? "Low stock" : "OK"}
@@ -752,8 +771,6 @@ function MenuTab() {
   const [savingId, setSavingId] = useState(null);
   const [removing, setRemoving] = useState(null); // drink waiting for confirmation
   const [removeBusy, setRemoveBusy] = useState(false);
-  const [newPhoto, setNewPhoto] = useState(null); // { blob, url } for the drink being added
-  const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
 
   async function load() {
     setLoading(true);
@@ -791,53 +808,24 @@ function MenuTab() {
   // Always offer the standard categories (even before they have drinks), then any others.
   const categories = sortCategories(new Set([...MENU_CATEGORIES, ...menu.map((d) => d.category)]));
 
-  function clearNewPhoto() {
-    if (newPhoto) URL.revokeObjectURL(newPhoto.url);
-    setNewPhoto(null);
-    setPhotoInputKey((key) => key + 1);
-  }
-
-  async function pickNewPhoto(e) {
-    const file = e.target.files?.[0];
-    if (!file) return clearNewPhoto();
-    try {
-      const blob = await preparePhoto(file);
-      if (newPhoto) URL.revokeObjectURL(newPhoto.url);
-      setNewPhoto({ blob, url: URL.createObjectURL(blob) });
-    } catch (error) {
-      clearNewPhoto();
-      show("error", error.message);
-    }
-  }
-
   async function add(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
     setAdding(true);
     try {
-      let item = await createMenuItem({
+      const item = await createMenuItem({
         name: form.name,
         category: form.category,
         price: Number(form.price),
         available: form.available,
       });
-      let photoNote = "";
-      if (newPhoto) {
-        try {
-          item = { ...item, imageVersion: await uploadMenuPhoto(item.id, newPhoto.blob) };
-          photoNote = " with its photo";
-        } catch (error) {
-          photoNote = `, but the photo didn't upload (${error.message}). Use Upload in its row to try again`;
-        }
-      }
       setMenu((list) => [...list, item]);
       setForm({ ...EMPTY_MENU_FORM, category: form.category });
-      clearNewPhoto();
       show(
-        photoNote.startsWith(",") ? "error" : "success",
+        "success",
         item.available
-          ? `Added ${item.name}${photoNote}. It's now on the kiosk and cashier menus.`
-          : `Added ${item.name}${photoNote} as unavailable. Turn it on when it's ready to sell.`
+          ? `Added ${item.name}. It's now on the kiosk and cashier menus.`
+          : `Added ${item.name} as unavailable. Turn it on when it's ready to sell.`
       );
     } catch (error) {
       show("error", error.message);
@@ -963,20 +951,6 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
-        <label>
-          Photo (optional)
-          <span className="menu-form-photo">
-            <span className="menu-photo-thumb" aria-hidden="true">
-              {newPhoto ? <img src={newPhoto.url} alt="" /> : "🧋"}
-            </span>
-            <input key={photoInputKey} type="file" accept="image/png,image/jpeg,image/webp" onChange={pickNewPhoto} />
-            {newPhoto && (
-              <button type="button" className="btn btn-small" onClick={clearNewPhoto}>
-                Clear
-              </button>
-            )}
-          </span>
-        </label>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>
@@ -1026,7 +1000,6 @@ function MenuTab() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Photo</th>
                 <th>Drink</th>
                 <th>Category</th>
                 <th className="num">Price ($)</th>
@@ -1042,15 +1015,6 @@ function MenuTab() {
                 const inUse = d.orderCount > 0 || d.recipeCount > 0;
                 return (
                   <tr key={d.id} className={d.available ? "" : "row-off"}>
-                    <td>
-                      <MenuPhotoCell
-                        drink={d}
-                        onChange={(imageVersion) =>
-                          setMenu((list) => list.map((x) => (x.id === d.id ? { ...x, imageVersion } : x)))
-                        }
-                        onMessage={show}
-                      />
-                    </td>
                     <td>
                       {editing ? (
                         <input
@@ -1202,30 +1166,45 @@ function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
 /* ---------------- Inventory ---------------- */
 
 /**
- * Inventory list with add, edit, restock and restock history. All of it is
- * stored in this browser only (src/data/inventory.js), not in the database.
+ * Inventory list backed by PostgreSQL; restock history is browser-local.
  */
-function InventoryTab() {
-  const inventory = useLive(getInventory, INVENTORY_KEYS);
+function InventoryTab({ inventory, onSaved }) {
   const restockHistory = useLive(getRestockHistory, RESTOCK_HISTORY_KEYS);
   const [historySearch, setHistorySearch] = useState("");
   const [restockError, setRestockError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   // Inventory search and low-stock filtering.
   const [search, setSearch] = useState("");
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [restockAmounts, setRestockAmounts] = useState({});
-  const [form, setForm] = useState({ name: "", unit: "", quantity: "", minimum: "" });
+  const emptyForm = { name: "", type: "", unit: "", quantity: "", minimum: "" };
+  const [form, setForm] = useState(emptyForm);
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
-    const quantity = parseInt(form.quantity, 10);
-    const minimum = parseInt(form.minimum, 10);
-    if (!form.name.trim() || isNaN(quantity) || isNaN(minimum)) return;
-    addInventoryItem({ name: form.name.trim(), unit: form.unit.trim() || "unit", quantity, minimum });
-    setForm({ name: "", unit: "", quantity: "", minimum: "" });
+    if (busy) return;
+    setBusy(true);
+    setRestockError("");
+    try {
+      onSaved(await addInventoryItem({ ...form, minimum: form.minimum === "" ? null : form.minimum }));
+      setForm(emptyForm);
+    } catch (error) {
+      setRestockError(error.message);
+    } finally { setBusy(false); }
   }
 
+  async function saveQuantity(event, item) {
+    const input = event.currentTarget;
+    const value = input.value;
+    if (value === "" || !input.validity.valid || busy) { input.value = item.quantity; return; }
+    if (Number(value) === item.quantity) return;
+    setBusy(true);
+    setRestockError("");
+    try { onSaved(await updateInventoryItem(item.id, value)); }
+    catch (error) { input.value = item.quantity; setRestockError(error.message); }
+    finally { setBusy(false); }
+  }
 
   // Search by item name and optionally show only low-stock items.
   const filteredInventory = inventory.filter((item) => {
@@ -1249,7 +1228,8 @@ function InventoryTab() {
     setShowLowStockOnly(false);
   }
 
-  function handleRestock(item) {
+  async function handleRestock(item) {
+    if (busy) return;
     const input = restockAmounts[item.id];
     const amount = Number(input);
 
@@ -1263,9 +1243,11 @@ function InventoryTab() {
       return;
     }
 
+    setBusy(true);
     try {
-      restockInventoryItem(item.id, amount);
-      setRestockError("");
+      const result = await restockInventoryItem(item.id, amount);
+      onSaved(result.item);
+      setRestockError(result.warning);
       // Clear the input only after a successful restock.
       setRestockAmounts((prev) => ({
         ...prev,
@@ -1273,7 +1255,7 @@ function InventoryTab() {
       }));
     } catch (error) {
       setRestockError(error.message || "Unable to save restock.");
-    }
+    } finally { setBusy(false); }
   }
 
 
@@ -1286,18 +1268,22 @@ function InventoryTab() {
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
         </label>
         <label>
+          Type
+          <input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} required />
+        </label>
+        <label>
           Unit
-          <input value={form.unit} placeholder="lb, box…" onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+          <input required value={form.unit} placeholder="lb, box…" onChange={(e) => setForm({ ...form, unit: e.target.value })} />
         </label>
         <label>
           Quantity
-          <input type="number" min="0" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
+          <input type="number" min="0" step="0.01" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
         </label>
         <label>
           Minimum
-          <input type="number" min="0" value={form.minimum} onChange={(e) => setForm({ ...form, minimum: e.target.value })} required />
+          <input type="number" min="0" step="0.01" value={form.minimum} onChange={(e) => setForm({ ...form, minimum: e.target.value })} />
         </label>
-        <button className="btn btn-primary">Add</button>
+        <button className="btn btn-primary" disabled={busy}>Add</button>
       </form>
 
       <div className="inventory-filters">
@@ -1365,13 +1351,17 @@ function InventoryTab() {
                     className="cell-input"
                     type="number"
                     min="0"
-                    value={i.quantity}
+                    step="0.01"
+                    key={`${i.id}-${i.quantity}`}
+                    defaultValue={i.quantity}
+                    disabled={busy}
                     aria-label={`Quantity of ${i.name}`}
-                    onChange={(e) => updateInventoryItem(i.id, { quantity: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                    onBlur={(e) => saveQuantity(e, i)}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   />
                 </td>
                 <td>{i.unit}</td>
-                <td className="num">{i.minimum}</td>
+                <td className="num">{i.minimum ?? "—"}</td>
                 <td>{isLowStock(i) ? <span className="status status-low">Low</span> : <span className="status status-ok">OK</span>}</td>
                 <td>
                   <div className="row-actions">
@@ -1395,7 +1385,7 @@ function InventoryTab() {
                       type="button"
                       className="btn btn-small btn-primary"
                       disabled={
-                        !Number.isSafeInteger(Number(restockAmounts[i.id])) ||
+                        busy || !Number.isSafeInteger(Number(restockAmounts[i.id])) ||
                         Number(restockAmounts[i.id]) <= 0
                       }
                       onClick={() => handleRestock(i)}

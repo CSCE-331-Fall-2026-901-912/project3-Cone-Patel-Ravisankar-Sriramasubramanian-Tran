@@ -5,6 +5,7 @@ import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
+import CashierRewardsLookup from "../components/CashierRewardsLookup.jsx";
 import { sortCategories } from "../data/menu.js";
 import CaffeinatedBadge from "../components/CaffeinatedBadge.jsx";
 
@@ -52,6 +53,7 @@ export default function CashierScreen() {
   const [receipt, setReceipt] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [rewardsAccount, setRewardsAccount] = useState(null); // looked-up customer's points meter
 
   const { subtotal, tax, total } = orderTotals(cart);
   const employee = employees.find((e) => e.id === Number(employeeId));
@@ -88,6 +90,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment });
       setReceipt({ ...result, items: cart, payment, placedAt: Date.now() });
       setCart([]);
+      setRewardsAccount(null); // next customer
     } catch (error) {
       setOrderError(`Order not submitted: ${error.message}`);
     } finally {
@@ -191,6 +194,8 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
               ))}
             </ul>
           )}
+
+          <CashierRewardsLookup account={rewardsAccount} onAccountChange={setRewardsAccount} />
 
           <div className="cart-lines">
             <div><span>Subtotal</span><span>{money(subtotal)}</span></div>

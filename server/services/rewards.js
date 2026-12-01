@@ -193,6 +193,22 @@ export async function loadAccount(client, customerId) {
   return toAccount(customer.rows[0], history.rows);
 }
 
+/**
+ * Looks up an existing rewards account by email for the cashier's points meter.
+ * Read-only: never creates an account, sends a code or signs anyone in.
+ * @param {string} email Normalized email.
+ * @param {import("pg").Pool|import("pg").PoolClient} [client]
+ * @returns {Promise<RewardsAccount|null>} null when nobody has enrolled with that email.
+ */
+export async function lookupAccountByEmail(email, client = pool) {
+  const customer = await client.query(
+    "SELECT customer_id FROM rewards_customer WHERE email = $1",
+    [email]
+  );
+  if (!customer.rowCount) return null;
+  return loadAccount(client, customer.rows[0].customer_id);
+}
+
 /* ---------- Checkout (called inside routes/pos.js's order transaction) ---------- */
 
 /**

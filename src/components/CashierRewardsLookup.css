@@ -1,0 +1,56 @@
+/* Cashier rewards lookup. Colors match the Boba Bliss palette in styles.css. */
+
+.cashier-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: #FFFDF9;
+  border: 2px solid #E9CFC3;
+  border-radius: 14px;
+}
+
+.cashier-rewards h3 {
+  margin: 0;
+  font-family: "DM Serif Display", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.2rem;
+  color: #98634B;
+}
+
+.cashier-rewards p { margin: 0; }
+
+.cashier-rewards-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cashier-rewards-controls {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cashier-rewards-controls input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  color: #58392F;
+  border: 2px solid #E9CFC3;
+  border-radius: 8px;
+}
+
+.cashier-rewards-form { display: flex; flex-direction: column; gap: 0.25rem; }
+
+.cashier-rewards-body {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.cashier-rewards-points { font-size: 1.05rem; color: #58392F; }
+.cashier-rewards-points strong { font-size: 1.5rem; color: #98634B; }
+
+/* The text under the cup is redundant next to the points and reward list. */
+.cashier-rewards .boba-cup-text { display: none; }

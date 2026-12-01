@@ -12,6 +12,8 @@ import { FLAVOR_PREFERENCES } from "../data/drinkRecommendations.js";
 import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
+import CupDesigner from "../components/CupDesigner.jsx";
+import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
@@ -260,6 +262,53 @@ export default function CustomerKiosk() {
       "I'm still here",
       "You were signed out of rewards.",
 
+      // Cup / sticker designer
+      "Cup designs",
+      "earn",
+      "more points to unlock your own cup and stickers.",
+      "Progress to cup designs",
+      "Cup designs unlocked!",
+      "Make a cup that's all yours.",
+      "Edit your cup",
+      "Design your cup",
+      "Your cup design was saved.",
+      "Your design is saved to your rewards account. You can add it to any order.",
+      "Cancel",
+      "Cup preview",
+      "Drag stickers to move them. With a keyboard: Tab to a sticker, then use the arrow keys to move, + and − to resize, [ and ] to rotate, and Delete to remove.",
+      "Cup color",
+      "Lid",
+      "Straw",
+      "Pattern",
+      "Stickers",
+      "Add",
+      "sticker",
+      "stickers",
+      "sticker added.",
+      "sticker removed.",
+      "All stickers removed.",
+      "You've added the most stickers a cup can hold.",
+      "Selected",
+      "Size",
+      "Turn",
+      "Remove sticker",
+      "Remove all stickers",
+      "Done",
+      "Cup text",
+      "Name or message",
+      "optional",
+      "characters",
+      "Text color",
+      "Use only letters, numbers, spaces and simple punctuation in your cup text.",
+      "Cup designs unlock at 200 lifetime points.",
+      "Start over",
+      "Saving…",
+      "Save my cup",
+      "cup",
+      ...[CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS].flatMap((list) =>
+        list.map((option) => option.label)
+      ),
+
       // Weather banner
       "Today's weather",
       "Clear",
@@ -461,6 +510,9 @@ export default function CustomerKiosk() {
   const [idleCountdown, setIdleCountdown] = useState(null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
+  // Cup / sticker designer: unlocks at 200 lifetime points.
+  const [cupDesignInfo, setCupDesignInfo] = useState(null);
+  const [designerOpen, setDesignerOpen] = useState(false);
 
   useEffect(() => {
     fetchRewardsStatus()
@@ -472,6 +524,20 @@ export default function CustomerKiosk() {
     tokenRef.current = rewardsSession?.token ?? null;
   }, [rewardsSession]);
 
+  // Load the customer's cup design (and whether it's unlocked) after they sign in.
+  const rewardsToken = rewardsSession?.token ?? null;
+  useEffect(() => {
+    setCupDesignInfo(null);
+    if (!rewardsToken) return undefined;
+    let current = true;
+    fetchCupDesign(rewardsToken)
+      .then((info) => current && setCupDesignInfo(info))
+      .catch(() => {}); // the designer just stays hidden
+    return () => {
+      current = false;
+    };
+  }, [rewardsToken]);
+
   // Forget the customer: email, points and token. Ends the sign-in on the server.
   function clearRewards({ notice = "", endOnServer = true } = {}) {
     if (endOnServer && tokenRef.current) signOutRewards(tokenRef.current);
@@ -481,6 +547,8 @@ export default function CustomerKiosk() {
     setSignInOpen(false);
     setRedeemPoints(0);
     setRewardsNotice(notice);
+    setCupDesignInfo(null);
+    setDesignerOpen(false);
   }
 
   // Leaving the kiosk or closing the page ends the sign-in too.
@@ -681,6 +749,28 @@ export default function CustomerKiosk() {
     </>
   );
   const canSignIn = Boolean(rewardsStatus?.rewardsAvailable && rewardsStatus?.emailAvailable);
+
+  function handleCupSaved(design) {
+    setCupDesignInfo((current) => current && { ...current, design });
+    setDesignerOpen(false);
+    setRewardsNotice("Your cup design was saved.");
+  }
+
+  if (designerOpen && rewardsSession && cupDesignInfo?.unlocked) {
+    return (
+      <>
+        <CupDesigner
+          token={rewardsSession.token}
+          initialDesign={cupDesignInfo.design}
+          onSaved={handleCupSaved}
+          onCancel={() => setDesignerOpen(false)}
+          onSessionEnded={() => clearRewards({ notice: "You were signed out of rewards.", endOnServer: false })}
+          t={t}
+        />
+        {rewardsOverlays}
+      </>
+    );
+  }
 
   if (reviewing) {
     return (
@@ -925,6 +1015,11 @@ export default function CustomerKiosk() {
             account={rewardsSession?.account ?? null}
             onSignIn={() => setSignInOpen(true)}
             onSignOut={() => clearRewards()}
+            cupDesign={cupDesignInfo}
+            onDesignCup={() => {
+              setRewardsNotice("");
+              setDesignerOpen(true);
+            }}
             t={t}
           />
           {rewardsNotice && (

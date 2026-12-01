@@ -19,6 +19,7 @@ import assistantRouter from "./routes/assistant.js";
 import weatherRouter from "./routes/weather.js";
 import employeesRouter from "./routes/employees.js";
 import refundsRouter, { ensureRefundTable } from "./routes/refunds.js";
+import { ensureCupDesignTables } from "./services/cupDesigns.js";
 
 const app = express();
 
@@ -215,6 +216,12 @@ app.use("/api/pos/orders", posRouter);
 // Create the order_refund table if it doesn't exist yet (SCRUM-41).
 ensureRefundTable().catch((error) =>
   console.error("Could not create order_refund table:", error.message)
+);
+
+// Create the cup design tables if they don't exist yet. They need the rewards
+// tables (server/sql/customer_rewards.sql); without those, cup designs stay off.
+ensureCupDesignTables().catch((error) =>
+  console.error("Could not create cup design tables:", error.message)
 );
 
 app.listen(PORT, () => {

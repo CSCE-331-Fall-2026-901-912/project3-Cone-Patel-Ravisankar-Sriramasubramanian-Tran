@@ -1,3 +1,4 @@
+import { API_URL } from "../data/api.js";
 import { Link } from "react-router-dom";
 import { SHOP_NAME } from "../data/menu.js";
 import GoogleAuth from "../components/GoogleAuth.jsx";
@@ -12,8 +13,6 @@ const VIEWS = [
   { path: "/kitchen", title: "Kitchen Display", desc: "Orders to prepare" },
 ];
 
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 const ROLE_LABELS = {
   manager: "Manager",

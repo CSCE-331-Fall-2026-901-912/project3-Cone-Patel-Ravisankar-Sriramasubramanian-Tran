@@ -1,6 +1,6 @@
+import { API_URL } from "./api.js";
 // SCRUM-40: Employees stored in the PostgreSQL employee table.
 // All of these require a manager login (the session cookie is sent with credentials).
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 export const ROLE_OPTIONS = [
   { value: "manager", label: "Manager" },

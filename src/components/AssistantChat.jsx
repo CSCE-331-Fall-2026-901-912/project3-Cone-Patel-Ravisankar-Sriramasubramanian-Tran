@@ -1,3 +1,4 @@
+import { API_URL } from "../data/api.js";
 import { useEffect, useRef, useState } from "react";
 
 const STARTER = { role: "assistant", content: "Hi! I'm Boba Buddy 🧋 Ask me about our drinks, prices, or what to try!" };
@@ -34,8 +35,6 @@ export default function AssistantChat() {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const API_URL =
-        import.meta.env.VITE_API_URL || "http://localhost:3001";
 
       const response = await fetch(`${API_URL}/api/assistant/chat`, {
         method: "POST",

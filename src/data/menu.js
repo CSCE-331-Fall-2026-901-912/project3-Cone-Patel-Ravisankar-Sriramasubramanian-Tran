@@ -10,7 +10,7 @@ export const SIZES = [
   { label: "Large", extra: 0.75 },
 ];
 
-export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%"];
+export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
 export const ICE_LEVELS = ["No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
 
 export const TOPPINGS = [

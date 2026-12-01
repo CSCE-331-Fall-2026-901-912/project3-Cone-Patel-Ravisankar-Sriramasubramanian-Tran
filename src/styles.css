@@ -2149,22 +2149,6 @@ h1, h2, .hub-card-title {
   color: #a54f76;
 }
 
-/* "Caffeinated" label (kiosk cards, cashier buttons, customize dialog) */
-.caffeinated-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  width: fit-content;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: #F3E3D3;
-  color: #5B3A29;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.dialog .caffeinated-badge { margin: -0.25rem 0 0.75rem; }
-
 /* Position language selector in top-right of kiosk header */
 .kiosk-header {
   position: relative;

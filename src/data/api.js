@@ -55,3 +55,14 @@ export async function fetchEmployees() {
   const data = await apiJson("/api/shifts/employees");
   return data.employees.map((e) => ({ id: e.employee_id, name: e.employee_name, role: e.role }));
 }
+
+/**
+ * GET /api/menu/popular, the best-selling drinks for the kiosk front page.
+ * Failing quietly is fine: the front page just shows staff picks without it.
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{ id: number, sold: number }[]>}
+ */
+export async function fetchPopularDrinks(signal) {
+  const data = await apiJson("/api/menu/popular", { signal });
+  return Array.isArray(data.items) ? data.items : [];
+}

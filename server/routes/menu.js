@@ -154,6 +154,48 @@ router.get("/manage", requireRole("manager"), async (req, res) => {
   }
 });
 
+// GET /api/menu/popular - best-selling available drinks for the kiosk front page.
+// Public. Ranks by units sold over the last 30 days; when that window has too
+// few sales (a quiet week, a fresh database) it falls back to all-time sales.
+// Returns { period: "recent" | "all-time", items: [{ id, sold }] }, best first.
+const POPULAR_LIMIT = 6;
+const POPULAR_MIN_RECENT = 3;
+
+function popularQuery(recentOnly) {
+  return `
+    SELECT m.menu_id, SUM(o.quantity)::int AS sold
+    FROM orders o
+    JOIN menu m ON m.menu_id = o.menu_id
+    WHERE m.availability = true
+      ${recentOnly
+        ? `AND EXISTS (
+             SELECT 1 FROM sale s
+             WHERE s.order_id = o.order_id
+               AND s.sale_time >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+           )`
+        : ""}
+    GROUP BY m.menu_id
+    ORDER BY sold DESC, m.menu_id
+    LIMIT ${POPULAR_LIMIT}`;
+}
+
+router.get("/popular", async (req, res) => {
+  try {
+    let period = "recent";
+    let result = await pool.query({ text: popularQuery(true), query_timeout: 10000 });
+    if (result.rowCount < POPULAR_MIN_RECENT) {
+      period = "all-time";
+      result = await pool.query({ text: popularQuery(false), query_timeout: 10000 });
+    }
+    res.json({
+      period,
+      items: result.rows.map((row) => ({ id: Number(row.menu_id), sold: Number(row.sold) })),
+    });
+  } catch (error) {
+    sendError(res, error, "Unable to retrieve popular drinks");
+  }
+});
+
 // POST /api/menu { name, category, price, available? }
 router.post("/", requireRole("manager"), async (req, res) => {
   let client;

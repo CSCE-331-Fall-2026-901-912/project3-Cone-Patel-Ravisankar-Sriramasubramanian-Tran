@@ -10,7 +10,9 @@ import "./CupDesigner.css";
  * @param {object} props
  * @param {{ rewardsAvailable: boolean, emailAvailable: boolean } | null} props.status
  *   null while loading.
- * @param {object|null} props.account Signed-in customer's account, or null.
+ * @param {object|null} props.account Signed-in or checked-in customer's account, or null.
+ * @param {boolean} [props.verified] False for an earn-only check-in (can't redeem yet).
+ * @param {(() => void)|null} [props.onVerify] Starts email verification for an earn-only customer.
  * @param {() => void} props.onSignIn
  * @param {() => void} props.onSignOut
  * @param {object|null} [props.cupDesign] From GET /api/rewards/cup-design, or null while loading.
@@ -19,7 +21,8 @@ import "./CupDesigner.css";
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
 export default function RewardsPanel({
-  status, account, onSignIn, onSignOut, cupDesign = null, onDesignCup, pendingPoints = 0, t = (text) => text,
+  status, account, verified = true, onVerify = null, onSignIn, onSignOut, cupDesign = null, onDesignCup,
+  pendingPoints = 0, t = (text) => text,
 }) {
   if (account) {
     return (
@@ -53,8 +56,19 @@ export default function RewardsPanel({
             </ul>
           </div>
         </div>
-        <p className="muted small">{t("Choose a reward when you review your order.")}</p>
-        {cupDesign && <CupDesignTeaser info={cupDesign} onDesignCup={onDesignCup} t={t} />}
+        {verified ? (
+          <p className="muted small">{t("Choose a reward when you review your order.")}</p>
+        ) : (
+          <div className="rewards-verify-note small">
+            <span className="muted">{t("You're earning points on this order. Verify your email to use a reward.")}</span>
+            {onVerify && (
+              <button type="button" className="btn btn-small" onClick={onVerify}>
+                {t("Verify to redeem")}
+              </button>
+            )}
+          </div>
+        )}
+        {verified && cupDesign && <CupDesignTeaser info={cupDesign} onDesignCup={onDesignCup} t={t} />}
       </section>
     );
   }
@@ -67,7 +81,7 @@ export default function RewardsPanel({
       <p className="muted small">
         {t("Earn")} {POINTS_PER_DOLLAR} {t("points per $1 and get up to $5 off.")}
       </p>
-      {status.emailAvailable ? (
+      {status.emailAvailable || status.checkInAvailable ? (
         <button type="button" className="btn btn-primary" onClick={onSignIn}>
           {t("Sign in with email")}
         </button>

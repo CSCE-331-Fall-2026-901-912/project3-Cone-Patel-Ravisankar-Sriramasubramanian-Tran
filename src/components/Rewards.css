@@ -298,3 +298,12 @@
   font-size: 0.85rem;
   color: #896E61;
 }
+
+/* Earn-only check-in: prompt to verify before redeeming */
+.rewards-verify-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}

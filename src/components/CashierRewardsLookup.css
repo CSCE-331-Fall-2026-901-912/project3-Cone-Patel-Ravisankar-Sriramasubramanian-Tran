@@ -53,4 +53,29 @@
 .cashier-rewards-points strong { font-size: 1.5rem; color: #98634B; }
 
 /* The text under the cup is redundant next to the points and reward list. */
-.cashier-rewards .boba-cup-text { display: none; }
+.cashier-rewards .boba-cup-text,
+.cashier-rewards .boba-cup-pending-text { display: none; }
+
+.cashier-rewards-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cashier-rewards-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border: 2px solid #E9CFC3;
+  border-radius: 10px;
+}
+
+.cashier-rewards-choice legend { padding: 0 0.25rem; color: #98634B; font-weight: 700; }
+.cashier-rewards-choice .rewards-option { min-height: 36px; }
+.cashier-rewards-choice .rewards-option input { width: 18px; height: 18px; }
+
+.cashier .cart-lines .cashier-reward-line { color: #487A59; font-weight: 700; }

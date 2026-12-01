@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchMenu, fetchEmployees } from "../data/api.js";
 import { placeOrder, itemPrice, orderTotals, getActiveOrders, ORDER_KEYS } from "../data/orders.js";
 import { useLive, money } from "../data/store.js";
@@ -7,6 +7,11 @@ import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
 import CashierRewardsLookup from "../components/CashierRewardsLookup.jsx";
 import { sortCategories } from "../data/menu.js";
+import { rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
+
+// A looked-up rewards customer is cleared after this long without any activity
+// at the register, so the next customer can't use their account.
+const REWARDS_IDLE_MS = 2 * 60 * 1000;
 
 /**
  * Cashier register, built for speed: every drink on one screen, grouped by
@@ -52,9 +57,19 @@ export default function CashierScreen() {
   const [receipt, setReceipt] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
-  const [rewardsAccount, setRewardsAccount] = useState(null); // looked-up customer's points meter
+  // Rewards customer on this order (see CashierRewardsLookup) and their chosen reward.
+  const [rewardsCustomer, setRewardsCustomer] = useState(null);
+  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [rewardsNotice, setRewardsNotice] = useState("");
+  const rewardsTokenRef = useRef(null);
+  const checkoutKeyRef = useRef(null);
 
-  const { subtotal, tax, total } = orderTotals(cart);
+  // With a rewards customer, totals include the reward (taken off before tax).
+  const { subtotal, tax, total, discount, pointsEarned } = rewardsCustomer
+    ? rewardsEstimate(cart, redeemPoints)
+    : { ...orderTotals(cart), discount: 0, pointsEarned: 0 };
+  const canEarn = Boolean(rewardsCustomer?.verified || rewardsCustomer?.earnTicket);
+  const pendingPoints = canEarn && cart.length > 0 ? pointsEarned : 0;
   const employee = employees.find((e) => e.id === Number(employeeId));
   // Close the payment confirmation with the Escape key.
   useEffect(() => {
@@ -63,6 +78,81 @@ export default function CashierScreen() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingPayment]);
+
+  useEffect(() => {
+    rewardsTokenRef.current = rewardsCustomer?.token ?? null;
+  }, [rewardsCustomer]);
+
+  /** Forgets the rewards customer and ends a verified sign-in on the server. */
+  function clearRewardsCustomer({ endOnServer = true, notice = "" } = {}) {
+    if (endOnServer && rewardsTokenRef.current) signOutRewards(rewardsTokenRef.current);
+    rewardsTokenRef.current = null;
+    checkoutKeyRef.current = null;
+    setRewardsCustomer(null);
+    setRedeemPoints(0);
+    setRewardsNotice(notice);
+  }
+
+  function changeRewardsCustomer(next) {
+    if (!next) {
+      clearRewardsCustomer();
+      return;
+    }
+    checkoutKeyRef.current = null;
+    setRewardsCustomer(next);
+    setRedeemPoints(0);
+    setRewardsNotice("");
+  }
+
+  // Drop a chosen reward that no longer fits the order (e.g. a drink was removed).
+  useEffect(() => {
+    if (!redeemPoints || !rewardsCustomer) return;
+    const preTax = cart.reduce((sum, item) => sum + itemPrice(item), 0);
+    const choice = rewardChoices(rewardsCustomer.account.points, preTax).find((c) => c.points === redeemPoints);
+    if (!choice?.enoughPoints || !choice?.fitsOrder) setRedeemPoints(0);
+  }, [cart, redeemPoints, rewardsCustomer]);
+
+  // Clear the customer when their check-in or sign-in ends, or after inactivity.
+  useEffect(() => {
+    if (!rewardsCustomer) return undefined;
+    const expire = window.setTimeout(
+      () => clearRewardsCustomer({ endOnServer: false, notice: "The customer's rewards check-in ended." }),
+      Math.max(0, (rewardsCustomer.expiresAt ?? Date.now() + REWARDS_IDLE_MS) - Date.now())
+    );
+    let idle;
+    const restart = () => {
+      window.clearTimeout(idle);
+      idle = window.setTimeout(
+        () => clearRewardsCustomer({ notice: "Customer rewards were cleared after inactivity." }),
+        REWARDS_IDLE_MS
+      );
+    };
+    const events = ["pointerdown", "keydown", "touchstart"];
+    events.forEach((name) => window.addEventListener(name, restart, { passive: true }));
+    restart();
+    return () => {
+      window.clearTimeout(expire);
+      window.clearTimeout(idle);
+      events.forEach((name) => window.removeEventListener(name, restart));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rewardsCustomer]);
+
+  // Leaving the register or closing the page ends a verified sign-in too.
+  useEffect(() => {
+    const end = () => rewardsTokenRef.current && signOutRewards(rewardsTokenRef.current);
+    window.addEventListener("pagehide", end);
+    return () => {
+      window.removeEventListener("pagehide", end);
+      end();
+    };
+  }, []);
+
+  /** Starts a new order: empties the cart and forgets the rewards customer. */
+  function resetOrder() {
+    setCart([]);
+    clearRewardsCustomer();
+  }
 
 const query = search.trim().toLowerCase();
 const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(query)) : menu;
@@ -85,13 +175,27 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
     setPendingPayment(null);
     setSubmitting(true);
     setOrderError("");
+    let rewards = null;
+    if (rewardsCustomer?.verified) {
+      // The same key is reused if this charge is retried, so it can't count twice.
+      checkoutKeyRef.current ??= crypto.randomUUID();
+      rewards = { token: rewardsCustomer.token, requestKey: checkoutKeyRef.current, redeemPoints };
+    } else if (rewardsCustomer?.earnTicket) {
+      rewards = { earnTicket: rewardsCustomer.earnTicket }; // earn only; the ticket has its own key
+    }
     try {
-      const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment });
+      const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment, rewards });
       setReceipt({ ...result, items: cart, payment, placedAt: Date.now() });
       setCart([]);
-      setRewardsAccount(null); // next customer
+      // Next customer. The server already ended a verified sign-in with this order.
+      clearRewardsCustomer({ endOnServer: false });
     } catch (error) {
-      setOrderError(`Order not submitted: ${error.message}`);
+      if (rewards && error.status === 401) {
+        clearRewardsCustomer({ endOnServer: false });
+        setOrderError("Order not submitted: the customer's rewards check-in ended. Look them up again or charge as a guest.");
+      } else {
+        setOrderError(`Order not submitted: ${error.message}`);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -157,7 +261,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
         <aside className="cashier-order" aria-label="Current order">
           <div className="cashier-order-head">
             <h2>Current Order</h2>
-            <button className="btn-link" disabled={cart.length === 0} onClick={() => setCart([])}>
+            <button className="btn-link" disabled={cart.length === 0 && !rewardsCustomer} onClick={resetOrder}>
               Clear
             </button>
           </div>
@@ -193,10 +297,22 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
             </ul>
           )}
 
-          <CashierRewardsLookup account={rewardsAccount} onAccountChange={setRewardsAccount} />
+          <CashierRewardsLookup
+            customer={rewardsCustomer}
+            onCustomerChange={changeRewardsCustomer}
+            redeemPoints={redeemPoints}
+            onChooseReward={setRedeemPoints}
+            subtotal={subtotal}
+            pendingPoints={pendingPoints}
+            disabled={submitting}
+          />
+          {rewardsNotice && <p className="muted small" role="status">{rewardsNotice}</p>}
 
           <div className="cart-lines">
             <div><span>Subtotal</span><span>{money(subtotal)}</span></div>
+            {discount > 0 && (
+              <div className="cashier-reward-line"><span>Reward ({redeemPoints} pts)</span><span>−{money(discount)}</span></div>
+            )}
             <div><span>Tax</span><span>{money(tax)}</span></div>
           </div>
           <div className="cart-total">
@@ -219,7 +335,8 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           <div className="dialog dialog-compact">
             <h2 id="confirm-title">Confirm {pendingPayment} payment</h2>
             <p>
-              {cart.reduce((n, i) => n + i.quantity, 0)} item(s) · <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}. Send this order to the kitchen?
+              {cart.reduce((n, i) => n + i.quantity, 0)} item(s) · <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}
+              {discount > 0 && <> (includes {money(discount)} reward)</>}. Send this order to the kitchen?
             </p>
             <div className="dialog-actions">
               <button className="btn" autoFocus onClick={() => setPendingPayment(null)}>Cancel</button>

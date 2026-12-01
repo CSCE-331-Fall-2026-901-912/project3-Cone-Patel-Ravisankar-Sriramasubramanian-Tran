@@ -17,7 +17,7 @@ import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
 import FeaturedDrinks from "../components/FeaturedDrinks.jsx";
-import { fetchPopularDrinks } from "../data/api.js";
+import { API_URL, fetchPopularDrinks } from "../data/api.js";
 import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
@@ -103,8 +103,6 @@ export default function CustomerKiosk() {
 
     let cancelled = false;
 
-    const API_URL =
-      import.meta.env.VITE_API_URL || "http://localhost:3001";
 
     // All text we want to translate.
     const texts = [
@@ -450,8 +448,6 @@ export default function CustomerKiosk() {
 
     async function fetchMenu() {
       try {
-        const API_URL =
-          import.meta.env.VITE_API_URL || "http://localhost:3001";
 
         const response = await fetch(`${API_URL}/api/menu`, {
           signal: controller.signal,

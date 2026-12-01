@@ -1,3 +1,4 @@
+import { API_URL } from "./api.js";
 // Database-backed orders shared by the Kiosk, Cashier, Kitchen, and Manager.
 // The backend is the source of truth; the latest GET /api/pos/orders response
 // is cached in localStorage (see store.js) so every screen reads the same list.
@@ -49,7 +50,6 @@ export function orderTotals(items) {
 
 // Backend is authoritative. An unsuccessful submission never clears the cart or
 // creates a fake local order. Local storage is only a view cache for other tabs.
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 /**
  * Fetches recent orders and updates the cache (App.jsx calls this every 5 s).

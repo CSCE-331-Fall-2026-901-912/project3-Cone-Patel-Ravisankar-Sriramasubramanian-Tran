@@ -5,6 +5,7 @@ import { getRefundsForOrders } from './refunds.js';
 import {
   readRewardsCheckout, beginRewardsCheckout, planCheckout, finishRewardsCheckout, getDiscountsForOrders,
 } from '../services/rewards.js';
+import { attachCupDesignToOrders, getCupDesignsForOrders } from '../services/cupDesigns.js';
 
 // This adapter uses the team's EXISTING menu, orders and sale tables.
 // Database limitations: every cart line becomes its own orders/sale pair;
@@ -66,9 +67,10 @@ function parseToppings(value) {
  * @param {object} row Joined orders/menu/sale/employee row.
  * @param {Map<number, object>} [refunds] order_id -> refund (see refunds.js).
  * @param {Map<number, number>} [discounts] order_id -> rewards discount in cents.
- * @returns {object} { number, status, refund, subtotal, discount, tax, total, items, ... }
+ * @param {Map<number, object>} [cupDesigns] order_id -> the customer's cup design.
+ * @returns {object} { number, status, refund, subtotal, discount, tax, total, items, cupDesign, ... }
  */
-function mapOrder(row, refunds = new Map(), discounts = new Map()) {
+function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = new Map()) {
   const statusInfo = temporaryStatuses.get(Number(row.order_id)) || {};
   const refund = refunds.get(Number(row.order_id)) || null;
   const basePrice = Number(row.price);
@@ -91,6 +93,8 @@ function mapOrder(row, refunds = new Map(), discounts = new Map()) {
     subtotal, discount, tax: Math.max(0, total - (subtotal - discount)), total, placedAt,
     startedAt: statusInfo.startedAt,
     completedAt: statusInfo.completedAt,
+    // Rewards customer's custom cup for this drink (null for a regular cup).
+    cupDesign: cupDesigns.get(Number(row.order_id)) || null,
     items: [{
       drinkId: Number(row.menu_id), name: row.item_name, basePrice,
       size: { label: size, extra }, sugar: row.sugar_level || '100%',
@@ -136,7 +140,12 @@ router.get('/', async (_req, res) => {
         console.error('Rewards discount lookup failed:', error.message);
         return new Map();
       });
-    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts)), limitations: {
+    const cupDesigns = await getCupDesignsForOrders(orderIds)
+      .catch((error) => {
+        console.error('Cup design lookup failed:', error.message);
+        return new Map();
+      });
+    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts, cupDesigns)), limitations: {
       groupedCheckouts: false, persistentKitchenStatus: false,
       sourceAndPaymentStored: false,
     }});
@@ -147,7 +156,8 @@ router.get('/', async (_req, res) => {
 });
 
 // POST /api/pos/orders { items, source: "Kiosk" | "Cashier", payment, rewards? }
-//   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards? }
+//   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
+// rewards.useCupDesign: true puts the customer's saved cup design on every drink.
 // Prices come from the database, never the request. Everything (orders, sales,
 // rewards points) is saved in one transaction, so a failed order changes nothing.
 // A retried rewards checkout (same requestKey) returns the original result with 200.
@@ -262,6 +272,10 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       total: totalCents / 100,
       note: 'Each cart line is saved as a separate database order; payment and source are not stored.',
     };
+    // Before finishRewardsCheckout, so a retried checkout returns the same cup.
+    if (rewardsContext && rewards.useCupDesign === true) {
+      result.cupDesign = await attachCupDesignToOrders(client, rewardsContext.customerId, newOrderIds);
+    }
     if (plan) result = await finishRewardsCheckout(client, rewardsContext, plan, newOrderIds, result);
 
     await client.query('COMMIT');

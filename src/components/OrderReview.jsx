@@ -3,6 +3,7 @@ import { itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { itemSummary } from "./CustomizeDialog.jsx";
 import { rewardChoices, rewardsEstimate } from "../data/rewards.js";
+import CupArt, { describeDesign } from "./CupArt.jsx";
 import "./OrderReview.css";
 
 /**
@@ -17,8 +18,10 @@ import "./OrderReview.css";
  * @param {boolean} [props.submitting]
  * @param {string} [props.submitError]
  * @param {{ account: object|null, redeemPoints: number, onChooseReward: (points: number) => void,
- *   onSignIn: (() => void)|null } | null} [props.rewards] Signed-in rewards customer and
- *   reward choice. Totals are previews; the server decides the final discount.
+ *   onSignIn: (() => void)|null, cupDesign?: object|null, useCupDesign?: boolean,
+ *   onToggleCupDesign?: (use: boolean) => void } | null} [props.rewards] Signed-in rewards
+ *   customer, reward choice and (once unlocked and saved) their custom cup.
+ *   Totals are previews; the server decides the final discount.
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
 export default function OrderReview({
@@ -148,6 +151,21 @@ export default function OrderReview({
                     );
                   })}
                 </fieldset>
+              )}
+              {account && rewards.cupDesign && (
+                <label className="rewards-cup-choice">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(rewards.useCupDesign)}
+                    onChange={(event) => rewards.onToggleCupDesign(event.target.checked)}
+                    disabled={submitting}
+                  />
+                  <CupArt design={rewards.cupDesign} width={44} label={describeDesign(rewards.cupDesign, t)} />
+                  <span>
+                    <strong>{t("Use my cup design")}</strong>
+                    <span className="muted small"> · {t("on every drink in this order")}</span>
+                  </span>
+                </label>
               )}
               {!account && rewards?.onSignIn && (
                 <button type="button" className="btn" onClick={rewards.onSignIn} disabled={submitting}>

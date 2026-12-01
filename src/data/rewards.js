@@ -17,7 +17,7 @@ export const REWARD_TIERS = [
  * @throws {Error} With the server's message plus `status`, `code`, `retryAfter`
  *   (seconds) and `attemptsLeft` when present; `code` is "network" when offline.
  */
-async function request(path, { method = "GET", body, token, keepalive } = {}) {
+export async function request(path, { method = "GET", body, token, keepalive } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   let response;

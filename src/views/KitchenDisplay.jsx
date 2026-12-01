@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getActiveOrders, getRecentlyReady, getCompletedOrders, updateStatus, ORDER_KEYS } from "../data/orders.js";
 import { useLive } from "../data/store.js";
 import KitchenHistory from "../components/KitchenHistory.jsx";
+import CupArt, { describeDesign } from "../components/CupArt.jsx";
 
 /**
  * Kitchen queue: new and in-progress tickets with timers, a "recently ready"
@@ -287,6 +288,16 @@ function Ticket({ order, now, setKitchenStatus }) {
       <p className="ticket-status">
         {inProgress ? "In progress" : "New"} · {order.source}
       </p>
+
+      {order.cupDesign && (
+        <div className="ticket-cup">
+          <CupArt design={order.cupDesign} width={56} />
+          <p>
+            <strong>Custom cup</strong>
+            <span>{describeDesign(order.cupDesign)}</span>
+          </p>
+        </div>
+      )}
 
       <ul className="ticket-items">
         {order.items.map((item, i) => (

@@ -1,6 +1,8 @@
 import BobaCupProgress from "./BobaCupProgress.jsx";
+import CupArt, { describeDesign } from "./CupArt.jsx";
 import { POINTS_PER_DOLLAR } from "../data/rewards.js";
 import "./Rewards.css";
+import "./CupDesigner.css";
 
 /**
  * Rewards box in the kiosk's order sidebar: a sign-in prompt for guests, or the
@@ -11,9 +13,13 @@ import "./Rewards.css";
  * @param {object|null} props.account Signed-in customer's account, or null.
  * @param {() => void} props.onSignIn
  * @param {() => void} props.onSignOut
+ * @param {object|null} [props.cupDesign] From GET /api/rewards/cup-design, or null while loading.
+ * @param {() => void} [props.onDesignCup] Opens the cup designer (only offered once unlocked).
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
-export default function RewardsPanel({ status, account, onSignIn, onSignOut, t = (text) => text }) {
+export default function RewardsPanel({
+  status, account, onSignIn, onSignOut, cupDesign = null, onDesignCup, t = (text) => text,
+}) {
   if (account) {
     return (
       <section className="rewards-panel" aria-label={t("Your rewards")}>
@@ -44,6 +50,7 @@ export default function RewardsPanel({ status, account, onSignIn, onSignOut, t =
           </div>
         </div>
         <p className="muted small">{t("Choose a reward when you review your order.")}</p>
+        {cupDesign && <CupDesignTeaser info={cupDesign} onDesignCup={onDesignCup} t={t} />}
       </section>
     );
   }
@@ -66,5 +73,47 @@ export default function RewardsPanel({ status, account, onSignIn, onSignOut, t =
         </p>
       )}
     </section>
+  );
+}
+
+/** Cup designer entry: progress toward unlocking it, or a preview and an edit button. */
+function CupDesignTeaser({ info, onDesignCup, t }) {
+  if (!info.unlocked) {
+    const percent = Math.min(100, Math.round((info.lifetimePoints / info.unlockPoints) * 100));
+    return (
+      <div className="rewards-cup">
+        <span className="rewards-cup-locked" aria-hidden="true">🔒</span>
+        <div style={{ flex: 1 }}>
+          <p className="small">
+            <strong>{t("Cup designs")}</strong>: {t("earn")} {info.pointsToUnlock} {t("more points to unlock your own cup and stickers.")}
+          </p>
+          <div
+            className="rewards-cup-progress"
+            role="progressbar"
+            aria-label={t("Progress to cup designs")}
+            aria-valuemin={0}
+            aria-valuemax={info.unlockPoints}
+            aria-valuenow={Math.min(info.lifetimePoints, info.unlockPoints)}
+          >
+            <span style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rewards-cup">
+      {info.design && <CupArt design={info.design} width={48} label={describeDesign(info.design, t)} />}
+      <div>
+        <p className="small">
+          <strong>{t("Cup designs unlocked!")}</strong>
+          {!info.design && <> {t("Make a cup that's all yours.")}</>}
+        </p>
+        <button type="button" className="btn btn-small btn-primary" onClick={onDesignCup}>
+          {info.design ? t("Edit your cup") : t("Design your cup")}
+        </button>
+      </div>
+    </div>
   );
 }

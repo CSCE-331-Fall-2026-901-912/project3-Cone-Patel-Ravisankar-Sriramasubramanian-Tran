@@ -9,6 +9,7 @@ import {
   revokeSession, rewardsTablesReady, unavailableError, verifyCodeAndSignIn,
 } from "../services/rewards.js";
 import { pool } from "../db.js";
+import { loadCupDesign, saveCupDesign } from "../services/cupDesigns.js";
 
 // Customer Kiosk rewards: email sign-in with a one-time code, and the signed-in
 // customer's points. Separate from employee Google sign-in (routes/auth.js).
@@ -146,6 +147,30 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
       res.json({ account, expiresAt });
     } catch (error) {
       sendError(res, error, "Unable to load your rewards");
+    }
+  });
+
+  // GET /api/rewards/cup-design - unlock progress and the saved cup design (Bearer token)
+  router.get("/cup-design", async (req, res) => {
+    try {
+      if (!(await rewardsTablesReady())) throw unavailableError();
+      const { customerId } = await findActiveCustomer(readBearerToken(req));
+      res.json(await loadCupDesign(pool, customerId));
+    } catch (error) {
+      sendError(res, error, "Unable to load your cup design");
+    }
+  });
+
+  // PUT /api/rewards/cup-design { design } - save the cup design (Bearer token).
+  // Refused with 403 cup_design_locked until the customer has earned enough points.
+  router.put("/cup-design", async (req, res) => {
+    try {
+      if (!(await rewardsTablesReady())) throw unavailableError();
+      const { customerId } = await findActiveCustomer(readBearerToken(req));
+      const design = await saveCupDesign(pool, customerId, req.body?.design);
+      res.json({ design });
+    } catch (error) {
+      sendError(res, error, "Unable to save your cup design");
     }
   });
 

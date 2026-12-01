@@ -2,6 +2,7 @@ import { itemSummary } from "./CustomizeDialog.jsx";
 import { itemPrice, TAX_RATE } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import CupArt, { describeDesign } from "./CupArt.jsx";
 import "./Receipt.css";
 
 /**
@@ -66,6 +67,14 @@ export default function Receipt({ order, onClose }) {
               <div className="receipt-row"><span>Points redeemed</span><span>−{order.rewards.pointsRedeemed}</span></div>
             )}
             <div className="receipt-row"><span>Points balance</span><span>{order.rewards.balance}</span></div>
+          </div>
+        )}
+        {order.cupDesign && (
+          <div className="receipt-cup">
+            <CupArt design={order.cupDesign} width={40} />
+            <span className="small">
+              <strong>Custom cup</strong> (all drinks): {describeDesign(order.cupDesign)}
+            </span>
           </div>
         )}
 

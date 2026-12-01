@@ -18,7 +18,7 @@ import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_CO
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
 import FeaturedDrinks from "../components/FeaturedDrinks.jsx";
 import { fetchPopularDrinks } from "../data/api.js";
-import { STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
+import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
 // (a warning shows first), so the next customer can't use their account.
@@ -110,6 +110,7 @@ export default function CustomerKiosk() {
     const texts = [
       // Header and search
       "Tap a drink to customize it",
+      FEATURED_TAB,
       "Staff Picks",
       "Hand-picked by our team",
       "Customer Favorites",
@@ -480,10 +481,11 @@ export default function CustomerKiosk() {
 
         setMenu(formattedMenu);
 
+        // Start on the Featured tab; keep the customer's tab if the menu reloads.
         setCategory((current) =>
-          formattedMenu.some((item) => item.category === current)
+          current === FEATURED_TAB || formattedMenu.some((item) => item.category === current)
             ? current
-            : sortCategories(new Set(formattedMenu.map((item) => item.category)))[0] ?? ""
+            : FEATURED_TAB
         );
       } catch (error) {
         if (error.name !== "AbortError") {
@@ -649,6 +651,7 @@ export default function CustomerKiosk() {
     setQuizCustomization(null);
     setQuizOpen(false);
     setSubmitError("");
+    setCategory(FEATURED_TAB); // the next customer starts on Featured
   }
 
   function handleSignedIn(session) {
@@ -672,6 +675,11 @@ export default function CustomerKiosk() {
   const searchTerm = search.trim().toLowerCase();
 
   const featured = buildFeaturedSections(menu, popular);
+  const hasFeatured = featured.staffPicks.length > 0 || featured.favorites.length > 0;
+  // Featured is the first tab. If nothing can be featured, show the first real category.
+  const tabs = hasFeatured ? [FEATURED_TAB, ...categories] : categories;
+  const activeTab = tabs.includes(category) ? category : tabs[0] ?? "";
+  const showingFeatured = !searchTerm && activeTab === FEATURED_TAB;
 
   // Points this order would earn (after any reward), previewed on the rewards cup.
   const pendingPoints = rewardsSession && cart.length > 0
@@ -683,7 +691,7 @@ export default function CustomerKiosk() {
       return drink.name.toLowerCase().includes(searchTerm);
     }
 
-    return drink.category === category;
+    return drink.category === activeTab;
   });
 
 
@@ -968,16 +976,6 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      {!searchTerm && !loading && !menuError && (
-        <FeaturedDrinks
-          staffPicks={featured.staffPicks}
-          favorites={featured.favorites}
-          imageForDrink={(drink) => DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null}
-          onChooseDrink={openCustomization}
-          t={t}
-        />
-      )}
-
       <div className="kiosk-search">
         <label htmlFor="kiosk-drink-search">{t("Search drinks")}</label>
 
@@ -1013,11 +1011,11 @@ export default function CustomerKiosk() {
 
 
       <nav className="category-tabs" aria-label={t("Menu categories")}>
-        {categories.map((c) => (
+        {tabs.map((c) => (
           <button
             key={c}
-            className={`tab ${c === category ? "tab-active" : ""}`}
-            aria-pressed={c === category}
+            className={`tab ${c === activeTab ? "tab-active" : ""}`}
+            aria-pressed={c === activeTab}
             onClick={() => setCategory(c)}
           >
             {t(c)}
@@ -1028,9 +1026,19 @@ export default function CustomerKiosk() {
       <div className="kiosk-body">
         <section
           className="menu-grid"
-          aria-label={searchTerm ? t("Drink search results") : `${t(category)} ${t("drinks")}`}
+          aria-label={searchTerm ? t("Drink search results") : `${t(activeTab)} ${t("drinks")}`}
         >
-          {filteredMenu.map((drink) => {
+          {showingFeatured && (
+            <FeaturedDrinks
+              staffPicks={featured.staffPicks}
+              favorites={featured.favorites}
+              imageForDrink={(drink) => DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null}
+              onChooseDrink={openCustomization}
+              t={t}
+            />
+          )}
+
+          {!showingFeatured && filteredMenu.map((drink) => {
             const imagePath = DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)];
 
             return (
@@ -1064,7 +1072,7 @@ export default function CustomerKiosk() {
             );
           })}
 
-          {filteredMenu.length === 0 && (
+          {!showingFeatured && filteredMenu.length === 0 && (
             <p className="kiosk-no-results">
               {t("No drinks found. Try another search or clear your search.")}
             </p>

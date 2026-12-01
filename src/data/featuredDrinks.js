@@ -3,6 +3,9 @@
 // Favorites" are the best sellers from GET /api/menu/popular. Both only ever show
 // drinks that are on the live menu, so an unavailable drink never appears.
 
+/** Kiosk tab that shows the staff picks and customer favorites. It comes first. */
+export const FEATURED_TAB = "Featured";
+
 /** Staff picks in display order. `blurb` is shown under the drink name. */
 export const STAFF_PICKS = [
   { name: "Classic Pearl Milk Tea", blurb: "The one that started it all." },

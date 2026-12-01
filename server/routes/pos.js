@@ -203,8 +203,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       if (!Number.isSafeInteger(menuId) || menuId < 1 ||
           !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 ||
           !['Regular', 'Large'].includes(size) ||
-          !['0%', '25%', '50%', '75%', '100%'].includes(sugar) ||
-          !['No Ice', 'Less Ice', 'Regular Ice', 'Extra Ice'].includes(ice) ||
+          !['0%', '25%', '50%', '75%', '100%', '125%'].includes(sugar) ||
+          !['Hot', 'No Ice', 'Less Ice', 'Regular Ice', 'Extra Ice'].includes(ice) ||
           !Array.isArray(toppings) || toppings.length > 10 ||
           toppings.some((t) => typeof t?.name !== 'string')) {
         throw invalid('Invalid order item customization');

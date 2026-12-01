@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SHOP_NAME } from "../data/menu.js";
+import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
@@ -784,7 +784,8 @@ function MenuTab() {
     setMenu((list) => list.map((d) => (d.id === updated.id ? updated : d)));
   }
 
-  const categories = [...new Set(menu.map((d) => d.category))].sort();
+  // Always offer the standard categories (even before they have drinks), then any others.
+  const categories = sortCategories(new Set([...MENU_CATEGORIES, ...menu.map((d) => d.category)]));
 
   async function add(e) {
     e.preventDefault();

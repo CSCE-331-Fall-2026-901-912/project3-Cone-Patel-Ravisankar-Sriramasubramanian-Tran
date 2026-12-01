@@ -87,3 +87,9 @@
 @media (max-width: 900px) {
   .featured { padding: 0 1rem; }
 }
+
+/* As the Featured tab: fill the whole menu area beside the order sidebar. */
+.menu-grid > .featured {
+  grid-column: 1 / -1;
+  padding: 0;
+}

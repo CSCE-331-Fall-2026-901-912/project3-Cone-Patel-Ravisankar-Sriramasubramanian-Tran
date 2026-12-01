@@ -1,3 +1,4 @@
+import { TAX_RATE } from "../../config/tax.js";
 import { SIZES, TOPPINGS } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
@@ -22,7 +23,6 @@ function requireCashierForCashierOrders(req, res, next) {
   if (req.body?.source === 'Cashier') return requireCashier(req, res, next);
   next();
 }
-const TAX_RATE = 0.0825;
 // Money is handled in integer cents; EPSILON keeps values like 1.005 from rounding down.
 const cents = (value) => Math.round((Number(value) + Number.EPSILON) * 100);
 const dollars = (value) => (value / 100).toFixed(2);

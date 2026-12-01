@@ -1,3 +1,4 @@
+import { SIZES, TOPPINGS } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -25,11 +26,9 @@ const TAX_RATE = 0.0825;
 // Money is handled in integer cents; EPSILON keeps values like 1.005 from rounding down.
 const cents = (value) => Math.round((Number(value) + Number.EPSILON) * 100);
 const dollars = (value) => (value / 100).toFixed(2);
-// Topping name -> price in cents. Must match TOPPINGS in src/data/menu.js.
-const TOPPING_PRICES = new Map([
-  ['Boba', 75], ['Lychee Jelly', 75], ['Pudding', 75],
-  ['Cheese Foam', 100], ['Red Bean', 75],
-]);
+// Convert the shared customization configuration into integer cents for checkout.
+const TOPPING_PRICES = new Map(TOPPINGS.map(({ name, price }) => [name, cents(price)]));
+const SIZE_PRICES = new Map(SIZES.map(({ label, extra }) => [label, cents(extra)]));
 
 // Kitchen status can only be temporary until the existing schema has a status
 // column (or a team-approved related table). This cache resets on server restart.
@@ -75,7 +74,7 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
   const refund = refunds.get(Number(row.order_id)) || null;
   const basePrice = Number(row.price);
   const size = row.size || 'Regular';
-  const extra = size === 'Large' ? 0.75 : 0;
+  const extra = (SIZE_PRICES.get(size) ?? 0) / 100;
   const toppings = parseToppings(row.toppings);
   const qty = Number(row.quantity);
   const subtotal = (basePrice + extra + toppings.reduce((sum, t) => sum + Number(t.price), 0)) * qty;
@@ -157,10 +156,7 @@ router.get('/', async (_req, res) => {
 
 // POST /api/pos/orders { items, source: "Kiosk" | "Cashier", payment, rewards? }
 //   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
-// rewards is either { earnTicket } (earn-only check-in: earns points, can't redeem)
-// or { requestKey, redeemPoints, useCupDesign? } with a verified bearer token.
-// rewards.useCupDesign: true puts the customer's saved cup design on every drink
-// (verified sign-ins only).
+// rewards.useCupDesign: true puts the customer's saved cup design on every drink.
 // Prices come from the database, never the request. Everything (orders, sales,
 // rewards points) is saved in one transaction, so a failed order changes nothing.
 // A retried rewards checkout (same requestKey) returns the original result with 200.
@@ -171,8 +167,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       items.length < 1 || items.length > 100) {
     return res.status(400).json({ error: 'Invalid order details' });
   }
-  // Optional customer rewards at the kiosk or cashier (see readRewardsCheckout).
-  // Without it this is a normal guest order.
+  // Optional customer rewards (kiosk only): { requestKey, redeemPoints } plus a
+  // rewards bearer token. Without it this is a normal guest order.
   let rewardsRequest = null;
   try {
     if (rewards != null) rewardsRequest = readRewardsCheckout(req, source);
@@ -205,7 +201,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       const toppings = item.toppings;
       if (!Number.isSafeInteger(menuId) || menuId < 1 ||
           !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 ||
-          !['Regular', 'Large'].includes(size) ||
+          !SIZE_PRICES.has(size) ||
           !['0%', '25%', '50%', '75%', '100%', '125%'].includes(sugar) ||
           !['Hot', 'No Ice', 'Less Ice', 'Regular Ice', 'Extra Ice'].includes(ice) ||
           !Array.isArray(toppings) || toppings.length > 10 ||
@@ -223,7 +219,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
         throw invalid('Invalid toppings');
       }
       const base = cents(menuResult.rows[0].price);
-      const extras = (size === 'Large' ? 75 : 0) +
+      const extras = SIZE_PRICES.get(size) +
         names.reduce((sum, name) => sum + TOPPING_PRICES.get(name), 0);
       lines.push({ menuId, quantity, size, sugar, ice, names, lineSubtotal: (base + extras) * quantity });
     }
@@ -276,8 +272,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       note: 'Each cart line is saved as a separate database order; payment and source are not stored.',
     };
     // Before finishRewardsCheckout, so a retried checkout returns the same cup.
-    // Earn-only check-ins (no session) can't use the saved design.
-    if (rewardsContext && rewardsContext.sessionId != null && rewards.useCupDesign === true) {
+    if (rewardsContext && rewards.useCupDesign === true) {
       result.cupDesign = await attachCupDesignToOrders(client, rewardsContext.customerId, newOrderIds);
     }
     if (plan) result = await finishRewardsCheckout(client, rewardsContext, plan, newOrderIds, result);

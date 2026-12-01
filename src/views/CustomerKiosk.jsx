@@ -13,6 +13,7 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
+import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
 
@@ -304,6 +305,10 @@ export default function CustomerKiosk() {
       "Start over",
       "Saving…",
       "Save my cup",
+      "Use my cup design",
+      "on every drink in this order",
+      "Your custom cup",
+      "Your drinks will come in your custom cup!",
       "cup",
       ...[CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS].flatMap((list) =>
         list.map((option) => option.label)
@@ -513,6 +518,7 @@ export default function CustomerKiosk() {
   // Cup / sticker designer: unlocks at 200 lifetime points.
   const [cupDesignInfo, setCupDesignInfo] = useState(null);
   const [designerOpen, setDesignerOpen] = useState(false);
+  const [useCupDesign, setUseCupDesign] = useState(true); // on by default once a design is saved
 
   useEffect(() => {
     fetchRewardsStatus()
@@ -549,6 +555,7 @@ export default function CustomerKiosk() {
     setRewardsNotice(notice);
     setCupDesignInfo(null);
     setDesignerOpen(false);
+    setUseCupDesign(true);
   }
 
   // Leaving the kiosk or closing the page ends the sign-in too.
@@ -698,7 +705,12 @@ export default function CustomerKiosk() {
     if (rewardsSession) {
       // The same key is reused if this checkout is retried, so it can't count twice.
       checkoutKeyRef.current ??= crypto.randomUUID();
-      rewards = { token: rewardsSession.token, requestKey: checkoutKeyRef.current, redeemPoints };
+      rewards = {
+        token: rewardsSession.token,
+        requestKey: checkoutKeyRef.current,
+        redeemPoints,
+        useCupDesign: Boolean(cupDesignInfo?.unlocked && cupDesignInfo?.design && useCupDesign),
+      };
     }
     try {
       const result = await placeOrder(cart, { source: "Kiosk", rewards });
@@ -788,6 +800,9 @@ export default function CustomerKiosk() {
             redeemPoints,
             onChooseReward: setRedeemPoints,
             onSignIn: canSignIn ? () => setSignInOpen(true) : null,
+            cupDesign: cupDesignInfo?.unlocked ? cupDesignInfo.design : null,
+            useCupDesign,
+            onToggleCupDesign: setUseCupDesign,
           }}
           t={t}
         />
@@ -845,6 +860,12 @@ export default function CustomerKiosk() {
               )}
               <li>{t("New balance")}: <strong>{confirmation.rewards.balance} {t("points")}</strong></li>
             </ul>
+          </section>
+        )}
+        {confirmation.cupDesign && (
+          <section className="rewards-summary" aria-label={t("Your custom cup")}>
+            <CupArt design={confirmation.cupDesign} width={72} label={describeDesign(confirmation.cupDesign, t)} />
+            <p>{t("Your drinks will come in your custom cup!")}</p>
           </section>
         )}
         <button

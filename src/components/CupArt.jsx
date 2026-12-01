@@ -2,6 +2,7 @@ import { useId } from "react";
 import {
   CUP_COLORS, LID_COLORS, STRAW_COLORS, TEXT_COLORS, PATTERNS, colorOf, isDarkCup, labelOf,
 } from "../data/cupDesigns.js";
+import "./CupArt.css";
 
 // The area of the cup that stickers can go on, in SVG units. Sticker x/y are
 // percentages of this box, so a design looks the same at any size.

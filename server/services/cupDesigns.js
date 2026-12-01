@@ -152,3 +152,53 @@ export async function saveCupDesign(client, customerId, design) {
   );
   return clean;
 }
+
+/* ---------- Orders (called from routes/pos.js) ---------- */
+
+/**
+ * Puts a copy of the customer's saved design on each line of a new kiosk order,
+ * so the kitchen ticket and receipt keep showing it even if the customer later
+ * changes their design. Runs inside the checkout transaction behind a savepoint:
+ * if anything here fails the order still goes through, just without the cup.
+ * @param {import("pg").PoolClient} client In the checkout transaction.
+ * @param {number} customerId
+ * @param {number[]} orderIds The new orders (one per cart line).
+ * @returns {Promise<object|null>} The design used, or null when the customer
+ *   hasn't unlocked or saved one (or it couldn't be stored).
+ */
+export async function attachCupDesignToOrders(client, customerId, orderIds) {
+  if (orderIds.length === 0) return null;
+  await client.query("SAVEPOINT cup_design");
+  try {
+    const { unlocked, design } = await loadCupDesign(client, customerId);
+    if (!unlocked || !design) {
+      await client.query("RELEASE SAVEPOINT cup_design");
+      return null;
+    }
+    await client.query(
+      `INSERT INTO rewards_order_cup_design (order_id, customer_id, design)
+       SELECT order_id, $2, $3::jsonb FROM unnest($1::int[]) AS order_id`,
+      [orderIds, customerId, JSON.stringify(design)]
+    );
+    await client.query("RELEASE SAVEPOINT cup_design");
+    return design;
+  } catch (error) {
+    await client.query("ROLLBACK TO SAVEPOINT cup_design");
+    console.error("Could not add the cup design to the order:", error.message);
+    return null;
+  }
+}
+
+/**
+ * Cup designs on the given orders, for the order feed (kitchen tickets).
+ * @param {number[]} orderIds
+ * @returns {Promise<Map<number, object>>} order_id -> design
+ */
+export async function getCupDesignsForOrders(orderIds) {
+  if (orderIds.length === 0) return new Map();
+  const result = await pool.query(
+    "SELECT order_id, design FROM rewards_order_cup_design WHERE order_id = ANY($1::int[])",
+    [orderIds]
+  );
+  return new Map(result.rows.map((row) => [Number(row.order_id), row.design]));
+}

@@ -70,10 +70,10 @@ export async function refreshOrders() {
  * @param {"Kiosk"|"Cashier"} options.source
  * @param {string|null} [options.employee]
  * @param {"Card"|"Cash"} [options.payment]
- * @param {{ token: string, requestKey: string, redeemPoints: number } | null} [options.rewards]
- *   Kiosk only, for a signed-in rewards customer. The server decides the
- *   discount and points.
- * @returns {Promise<object>} { number, orderIds, subtotal, discount, tax, total, rewards? }
+ * @param {{ token: string, requestKey: string, redeemPoints: number, useCupDesign?: boolean } | null}
+ *   [options.rewards] Kiosk only, for a signed-in rewards customer. The server decides the
+ *   discount and points, and whether their saved cup design can go on the order.
+ * @returns {Promise<object>} { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
  * @throws {Error} With `status` and `code` from the server when the order is refused.
  */
 export async function placeOrder(items, { source, employee = null, payment = "Card", rewards = null }) {
@@ -85,7 +85,13 @@ export async function placeOrder(items, { source, employee = null, payment = "Ca
     headers,
     body: JSON.stringify({
       items, source, employee, payment,
-      ...(rewards && { rewards: { requestKey: rewards.requestKey, redeemPoints: rewards.redeemPoints } }),
+      ...(rewards && {
+        rewards: {
+          requestKey: rewards.requestKey,
+          redeemPoints: rewards.redeemPoints,
+          useCupDesign: Boolean(rewards.useCupDesign),
+        },
+      }),
     }),
   });
   const result = await response.json().catch(() => ({}));

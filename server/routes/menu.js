@@ -1,6 +1,9 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { pool } from "../db.js";
 import { requireRole } from "../middleware/authorize.js";
+import {
+  IMAGE_TYPES, MAX_IMAGE_BYTES, deleteMenuImage, loadMenuImage, saveMenuImage, withImageVersions,
+} from "../services/menuImages.js";
 
 // Manager menu management backed by the menu table.
 // Past orders (orders.menu_id) and recipes (menu_inventory.menu_id) reference
@@ -48,6 +51,8 @@ function toMenuItem(row) {
     available: row.availability === true,
     orderCount: Number(row.order_count),
     recipeCount: Number(row.recipe_count),
+    // Uploaded photo version (null when the drink has no uploaded photo).
+    imageVersion: row.image_version ?? null,
   };
 }
 
@@ -114,7 +119,10 @@ async function findMenuItem(client, id) {
      WHERE m.menu_id = $1`,
     [id]
   );
-  return result.rows[0] ? toMenuItem(result.rows[0]) : null;
+  if (!result.rows[0]) return null;
+  // Photo versions are read outside the transaction, so a missing photo table can't abort it.
+  const [row] = await withImageVersions(result.rows);
+  return toMenuItem(row);
 }
 
 /**
@@ -157,9 +165,61 @@ router.get("/manage", requireRole("manager"), async (req, res) => {
        ${joins}
        ORDER BY m.category, m.item_name`
     );
-    res.json({ items: result.rows.map(toMenuItem) });
+    res.json({ items: (await withImageVersions(result.rows)).map(toMenuItem) });
   } catch (error) {
     sendError(res, error, "Unable to retrieve menu items");
+  }
+});
+
+/* ---------- Drink photos (SCRUM-112) ---------- */
+
+// Reads the raw photo bytes for PUT /:id/image. Errors become JSON for the dashboard.
+const readPhoto = express.raw({ type: IMAGE_TYPES, limit: MAX_IMAGE_BYTES });
+function photoBody(req, res, next) {
+  readPhoto(req, res, (error) => {
+    if (!error) return next();
+    res.status(error.type === "entity.too.large" ? 413 : 400).json({
+      error: error.type === "entity.too.large" ? "Photos must be under 1 MB" : "Could not read the photo",
+    });
+  });
+}
+
+// GET /api/menu/:id/image - the drink's uploaded photo. Public (the kiosk shows it).
+// Links include ?v=<version>, which changes with the photo, so browsers can keep
+// a copy for a long time without ever showing an old photo.
+router.get("/:id/image", async (req, res) => {
+  try {
+    const photo = await loadMenuImage(pool, readId(req.params.id));
+    if (!photo) return res.status(404).json({ error: "This drink has no uploaded photo" });
+    res.set({
+      "Content-Type": photo.contentType,
+      "Cache-Control": req.query.v ? "public, max-age=31536000, immutable" : "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.send(photo.image);
+  } catch (error) {
+    sendError(res, error, "Unable to load the photo");
+  }
+});
+
+// PUT /api/menu/:id/image - body is the photo itself (Content-Type image/png,
+// image/jpeg or image/webp, under 1 MB) -> { imageVersion }. Manager only.
+router.put("/:id/image", requireRole("manager"), photoBody, async (req, res) => {
+  try {
+    const imageVersion = await saveMenuImage(pool, readId(req.params.id), req.body);
+    res.json({ imageVersion });
+  } catch (error) {
+    sendError(res, error, "Unable to save the photo");
+  }
+});
+
+// DELETE /api/menu/:id/image -> { removed }. Manager only. The kiosk goes back
+// to the built-in photo for that drink name, or the placeholder.
+router.delete("/:id/image", requireRole("manager"), async (req, res) => {
+  try {
+    res.json({ removed: await deleteMenuImage(pool, readId(req.params.id)) });
+  } catch (error) {
+    sendError(res, error, "Unable to remove the photo");
   }
 });
 

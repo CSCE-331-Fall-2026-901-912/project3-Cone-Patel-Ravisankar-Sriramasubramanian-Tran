@@ -13,6 +13,7 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
+import { drinkImageUrl } from "../data/drinkImages.js";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
@@ -24,49 +25,6 @@ import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featur
 // (a warning shows first), so the next customer can't use their account.
 const IDLE_MS = 60 * 1000;
 const IDLE_WARNING_SECONDS = 15;
-
-const DRINK_IMAGES = {
-  "Classic Black Tea": "/images/classic-black-tea.png",
-  "Classic Green Tea": "/images/classic-green-tea.png",
-  "Classic Milk Tea": "/images/classic-milk-tea.png",
-  "Classic Pearl Milk Tea": "/images/classic-pearl-milk-tea.png",
-  "Coffee Milk Tea": "/images/coffee-milk-tea.png",
-  "Cupid's Kiss": "/images/cupids-kiss.png",
-  "Gingerbread Milk Tea": "/images/gingerbread-milk-tea.png",
-  "Honey Milk Tea": "/images/honey-milk-tea.png",
-  "Lemon Green Tea": "/images/lemon-green-tea.png",
-  "Lotus Pond": "/images/lotus-pond.png",
-  "Mango Green Tea": "/images/mango-green-tea.png",
-  "Mango Ice Blended": "/images/mango-ice-blended.png",
-  "Matcha Milk Tea": "/images/matcha-milk-tea.png",
-  "Matcha Red Bean Ice Blended": "/images/matcha-red-bean-ice-blended.png",
-  "Oolong Tea": "/images/oolong-tea.png",
-  "Oreo Ice Blended": "/images/oreo-ice-blended.png",
-  "Passion Fruit Green Tea": "/images/passion-fruit-green-tea.png",
-  "Peach Green Tea": "/images/peach-green-tea.png",
-  "Peppermint Mocha Milk Tea": "/images/peppermint-mocha-milk-tea.png",
-  "Pumpkin Coffee": "/images/pumpkin-coffee.png",
-  "Pumpkin Spice Milk Tea": "/images/pumpkin-spice-milk-tea.png",
-  "Strawberry Green Tea": "/images/strawberry-green-tea.png",
-  "Taro Ice Blended": "/images/taro-ice-blended.png",
-  "Taro Pearl Milk Tea": "/images/taro-pearl-milk-tea.png",
-  "Thai Pearl Milk Tea": "/images/thai-pearl-milk-tea.png",
-  "Thai Tea": "/images/thai-tea.png",
-  "Tropical Paradise": "/images/tropical-paradise.png",
-  "Vietnamese Coffee": "/images/vietnamese-coffee.png",
-  "Wintermelon Tea": "/images/wintermelon-tea.png",
-};
-
-function normalizeDrinkName(name) {
-  return name.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-const DRINK_IMAGES_BY_NAME = Object.fromEntries(
-  Object.entries(DRINK_IMAGES).map(([name, image]) => [
-    normalizeDrinkName(name),
-    image,
-  ])
-);
 
 /**
  * Customer self-service kiosk: browse and search the menu, customize drinks,
@@ -489,6 +447,7 @@ export default function CustomerKiosk() {
             category: item.category,
             price: Number(item.price),
             active: item.availability,
+            imageVersion: item.image_version ?? null, // set when a manager uploaded a photo
           }));
 
         setMenu(formattedMenu);
@@ -903,7 +862,7 @@ export default function CustomerKiosk() {
         <PreferenceQuiz
           menu={menu}
           imageForDrink={(drink) =>
-            DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null
+            drinkImageUrl(drink)
           }
           onExit={exitQuiz}
           onChooseDrink={chooseRecommendation}
@@ -1078,14 +1037,14 @@ export default function CustomerKiosk() {
             <FeaturedDrinks
               staffPicks={featured.staffPicks}
               favorites={featured.favorites}
-              imageForDrink={(drink) => DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null}
+              imageForDrink={drinkImageUrl}
               onChooseDrink={openCustomization}
               t={t}
             />
           )}
 
           {!showingFeatured && filteredMenu.map((drink) => {
-            const imagePath = DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)];
+            const imagePath = drinkImageUrl(drink);
 
             return (
               <div key={drink.id} className="drink-card-wrapper">

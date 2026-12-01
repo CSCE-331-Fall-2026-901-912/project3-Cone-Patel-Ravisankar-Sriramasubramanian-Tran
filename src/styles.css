@@ -1031,6 +1031,27 @@ h1, h2, .hub-card-title {
   max-height: none;
 }
 
+/* Only the order list grows, shrinks and scrolls; the rewards panel, totals and
+   payment buttons keep their size and stay visible. On a very short screen the
+   whole sidebar scrolls instead of squeezing the order. */
+.cashier .cashier-order {
+  overflow-y: auto;
+}
+
+.cashier .cashier-order > * {
+  flex-shrink: 0;
+}
+
+.cashier .cashier-order > .cart-list {
+  flex: 1 1 0;
+  min-height: 7rem;
+  overflow-y: auto;
+}
+
+.cashier .cashier-order .cart-list > li {
+  flex-shrink: 0;
+}
+
 .cashier .cart-item {
   display: flex;
   flex-direction: column;

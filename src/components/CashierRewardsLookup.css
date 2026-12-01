@@ -1,21 +1,14 @@
-/* Cashier rewards lookup. Colors match the Boba Bliss palette in styles.css. */
+/* Cashier rewards panel: kept compact so the order list keeps its room.
+   Colors match the Boba Bliss palette in styles.css. */
 
 .cashier-rewards {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem;
+  gap: 0.4rem;
+  padding: 0.5rem 0.65rem;
   background: #FFFDF9;
   border: 2px solid #E9CFC3;
-  border-radius: 14px;
-}
-
-.cashier-rewards h3 {
-  margin: 0;
-  font-family: "DM Serif Display", Georgia, serif;
-  font-weight: 400;
-  font-size: 1.2rem;
-  color: #98634B;
+  border-radius: 12px;
 }
 
 .cashier-rewards p { margin: 0; }
@@ -24,58 +17,61 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
 }
+
+.cashier-rewards-form { display: flex; flex-direction: column; gap: 0.3rem; }
 
 .cashier-rewards-controls {
   display: flex;
   gap: 0.5rem;
 }
 
-.cashier-rewards-controls input {
-  flex: 1;
+.cashier-rewards-controls input,
+.cashier-redeem input {
   min-width: 0;
-  padding: 0.45rem 0.6rem;
+  padding: 0.35rem 0.55rem;
   font: inherit;
   color: #58392F;
   border: 2px solid #E9CFC3;
   border-radius: 8px;
+  background: #FFFFFF;
 }
 
-.cashier-rewards-form { display: flex; flex-direction: column; gap: 0.25rem; }
+.cashier-rewards-controls input { flex: 1; }
 
-.cashier-rewards-body {
+.cashier-rewards-resend { align-self: flex-start; font-size: 0.85rem; }
+
+/* Cup, points/email/earned, and Clear on one row */
+.cashier-rewards-summary {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  gap: 0.6rem;
 }
 
-.cashier-rewards-points { font-size: 1.05rem; color: #58392F; }
-.cashier-rewards-points strong { font-size: 1.5rem; color: #98634B; }
+.cashier-rewards-info { flex: 1; min-width: 0; line-height: 1.25; }
+.cashier-rewards-info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cashier-rewards-balance { font-size: 1.25rem; color: #98634B; }
 
-/* The text under the cup is redundant next to the points and reward list. */
+/* The cup's own captions repeat the points shown beside it. */
 .cashier-rewards .boba-cup-text,
 .cashier-rewards .boba-cup-pending-text { display: none; }
 
-.cashier-rewards-actions {
+/* Redeem [ 300 ] pts  −$3.00 */
+.cashier-redeem {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+  color: #58392F;
 }
 
-.cashier-rewards-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  margin: 0;
-  padding: 0.4rem 0.6rem;
-  border: 2px solid #E9CFC3;
-  border-radius: 10px;
-}
+.cashier-redeem label { font-weight: 700; }
+.cashier-redeem input { width: 5.5rem; }
+.cashier-redeem input[aria-invalid="true"] { border-color: #C0392B; }
+.cashier-redeem-ok { margin-left: auto; color: #487A59; font-weight: 700; }
+.cashier-redeem-error { margin-left: auto; color: #A2301F; font-size: 0.85rem; text-align: right; }
 
-.cashier-rewards-choice legend { padding: 0 0.25rem; color: #98634B; font-weight: 700; }
-.cashier-rewards-choice .rewards-option { min-height: 36px; }
-.cashier-rewards-choice .rewards-option input { width: 18px; height: 18px; }
-
+/* Reward line in the totals: verified (authorized) vs. waiting for verification */
 .cashier .cart-lines .cashier-reward-line { color: #487A59; font-weight: 700; }
+.cashier .cart-lines .cashier-reward-pending { color: #B7791F; font-style: italic; }

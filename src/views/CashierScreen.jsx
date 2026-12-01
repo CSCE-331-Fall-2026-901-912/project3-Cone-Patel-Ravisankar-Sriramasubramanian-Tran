@@ -5,9 +5,9 @@ import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
-import CashierRewardsLookup from "../components/CashierRewardsLookup.jsx";
+import CashierRewardsLookup, { checkRedemption, RedeemVerification } from "../components/CashierRewardsLookup.jsx";
 import { sortCategories } from "../data/menu.js";
-import { rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
+import { rewardsEstimate, signOutRewards } from "../data/rewards.js";
 
 // A looked-up rewards customer is cleared after this long without any activity
 // at the register, so the next customer can't use their account.
@@ -57,12 +57,22 @@ export default function CashierScreen() {
   const [receipt, setReceipt] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
-  // Rewards customer on this order (see CashierRewardsLookup) and their chosen reward.
+  // Rewards customer on this order (see CashierRewardsLookup) and the points typed
+  // to redeem. Only a valid amount (a tier the balance and order allow) is applied.
   const [rewardsCustomer, setRewardsCustomer] = useState(null);
-  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [redeemInput, setRedeemInput] = useState("");
   const [rewardsNotice, setRewardsNotice] = useState("");
   const rewardsTokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
+
+  const redemption = rewardsCustomer
+    ? checkRedemption(redeemInput, rewardsCustomer.account.points, orderTotals(cart).subtotal)
+    : { points: 0, discount: 0, error: "" };
+  const redeemPoints = redemption.points;
+  // A discount is only "authorized" once the customer has verified by email code;
+  // until then it's a pending preview and payment asks for verification first.
+  const redemptionAuthorized = redeemPoints > 0 && Boolean(rewardsCustomer?.verified);
+  const needsVerification = redeemPoints > 0 && !rewardsCustomer?.verified;
 
   // With a rewards customer, totals include the reward (taken off before tax).
   const { subtotal, tax, total, discount, pointsEarned } = rewardsCustomer
@@ -89,7 +99,7 @@ export default function CashierScreen() {
     rewardsTokenRef.current = null;
     checkoutKeyRef.current = null;
     setRewardsCustomer(null);
-    setRedeemPoints(0);
+    setRedeemInput("");
     setRewardsNotice(notice);
   }
 
@@ -100,17 +110,29 @@ export default function CashierScreen() {
     }
     checkoutKeyRef.current = null;
     setRewardsCustomer(next);
-    setRedeemPoints(0);
+    setRedeemInput("");
     setRewardsNotice("");
   }
 
-  // Drop a chosen reward that no longer fits the order (e.g. a drink was removed).
-  useEffect(() => {
-    if (!redeemPoints || !rewardsCustomer) return;
-    const preTax = cart.reduce((sum, item) => sum + itemPrice(item), 0);
-    const choice = rewardChoices(rewardsCustomer.account.points, preTax).find((c) => c.points === redeemPoints);
-    if (!choice?.enoughPoints || !choice?.fitsOrder) setRedeemPoints(0);
-  }, [cart, redeemPoints, rewardsCustomer]);
+  /**
+   * The customer verified at payment: upgrade them to a verified sign-in (keeping
+   * the typed redemption) and charge right away.
+   */
+  function verifiedAtPayment(session) {
+    const verified = {
+      ...rewardsCustomer,
+      account: session.account,
+      verified: true,
+      earnTicket: null,
+      token: session.token,
+      email: null,
+      expiresAt: session.expiresAt,
+    };
+    rewardsTokenRef.current = session.token;
+    checkoutKeyRef.current = null;
+    setRewardsCustomer(verified);
+    charge(pendingPayment, verified);
+  }
 
   // Clear the customer when their check-in or sign-in ends, or after inactivity.
   useEffect(() => {
@@ -170,18 +192,24 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       .filter((item) => item.quantity > 0));
   }
 
-  async function charge(payment) {
+  /**
+   * Places the order. A verified customer earns and redeems; a looked-up one only
+   * earns (the payment dialog verifies first whenever points are being redeemed).
+   * @param {"Cash"|"Card"} payment
+   * @param {object|null} [customer] Defaults to the current rewards customer.
+   */
+  async function charge(payment, customer = rewardsCustomer) {
     if (submitting || cart.length === 0) return;
     setPendingPayment(null);
     setSubmitting(true);
     setOrderError("");
     let rewards = null;
-    if (rewardsCustomer?.verified) {
+    if (customer?.verified) {
       // The same key is reused if this charge is retried, so it can't count twice.
       checkoutKeyRef.current ??= crypto.randomUUID();
-      rewards = { token: rewardsCustomer.token, requestKey: checkoutKeyRef.current, redeemPoints };
-    } else if (rewardsCustomer?.earnTicket) {
-      rewards = { earnTicket: rewardsCustomer.earnTicket }; // earn only; the ticket has its own key
+      rewards = { token: customer.token, requestKey: checkoutKeyRef.current, redeemPoints };
+    } else if (customer?.earnTicket) {
+      rewards = { earnTicket: customer.earnTicket }; // earn only; the ticket has its own key
     }
     try {
       const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment, rewards });
@@ -300,9 +328,9 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           <CashierRewardsLookup
             customer={rewardsCustomer}
             onCustomerChange={changeRewardsCustomer}
-            redeemPoints={redeemPoints}
-            onChooseReward={setRedeemPoints}
-            subtotal={subtotal}
+            redeemInput={redeemInput}
+            onRedeemInputChange={setRedeemInput}
+            redemption={redemption}
             pendingPoints={pendingPoints}
             disabled={submitting}
           />
@@ -311,7 +339,10 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           <div className="cart-lines">
             <div><span>Subtotal</span><span>{money(subtotal)}</span></div>
             {discount > 0 && (
-              <div className="cashier-reward-line"><span>Reward ({redeemPoints} pts)</span><span>−{money(discount)}</span></div>
+              <div className={`cashier-reward-line ${redemptionAuthorized ? "" : "cashier-reward-pending"}`}>
+                <span>Reward ({redeemPoints} pts) · {redemptionAuthorized ? "verified" : "needs verification"}</span>
+                <span>−{money(discount)}</span>
+              </div>
             )}
             <div><span>Tax</span><span>{money(tax)}</span></div>
           </div>
@@ -332,17 +363,32 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       </div>
       {pendingPayment && (
         <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-          <div className="dialog dialog-compact">
-            <h2 id="confirm-title">Confirm {pendingPayment} payment</h2>
-            <p>
-              {cart.reduce((n, i) => n + i.quantity, 0)} item(s) · <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}
-              {discount > 0 && <> (includes {money(discount)} reward)</>}. Send this order to the kitchen?
-            </p>
-            <div className="dialog-actions">
-              <button className="btn" autoFocus onClick={() => setPendingPayment(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => charge(pendingPayment)}>Confirm {pendingPayment}</button>
+          {needsVerification ? (
+            <div className="dialog dialog-compact">
+              <h2 id="confirm-title">Verify to redeem {redeemPoints} points</h2>
+              <p>
+                Redeeming takes {money(discount)} off. We emailed the customer a code; enter it to
+                charge <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}.
+              </p>
+              <RedeemVerification email={rewardsCustomer.email} onVerified={verifiedAtPayment} />
+              <div className="dialog-actions">
+                <button className="btn" onClick={() => setPendingPayment(null)}>Cancel</button>
+                <button className="btn" onClick={() => setRedeemInput("")}>Charge without reward</button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="dialog dialog-compact">
+              <h2 id="confirm-title">Confirm {pendingPayment} payment</h2>
+              <p>
+                {cart.reduce((n, i) => n + i.quantity, 0)} item(s) · <strong>{money(total)}</strong> by {pendingPayment.toLowerCase()}
+                {discount > 0 && <> (includes {money(discount)} verified reward)</>}. Send this order to the kitchen?
+              </p>
+              <div className="dialog-actions">
+                <button className="btn" autoFocus onClick={() => setPendingPayment(null)}>Cancel</button>
+                <button className="btn btn-primary" onClick={() => charge(pendingPayment)}>Confirm {pendingPayment}</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {customizing && <CustomizeDialog drink={customizing} onAdd={addToCart} onCancel={() => setCustomizing(null)} />}

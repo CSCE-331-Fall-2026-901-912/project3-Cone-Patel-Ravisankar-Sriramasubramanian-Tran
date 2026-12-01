@@ -131,6 +131,7 @@ export default function CustomerKiosk() {
       "Large",
       "Sugar",
       "Ice",
+      "Hot",
       "No Ice",
       "Less Ice",
       "Regular Ice",

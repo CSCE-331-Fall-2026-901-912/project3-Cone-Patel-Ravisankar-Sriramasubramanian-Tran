@@ -11,7 +11,7 @@ export const SIZES = [
 ];
 
 export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
-export const ICE_LEVELS = ["No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
+export const ICE_LEVELS = ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
 
 export const TOPPINGS = [
   { name: "Boba", price: 0.75 },

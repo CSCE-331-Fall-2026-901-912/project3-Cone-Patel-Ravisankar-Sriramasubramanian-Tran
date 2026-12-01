@@ -25,15 +25,24 @@ Then open the link Vite prints (usually http://localhost:5173).
 | Manager Dashboard | `/manager` |
 | Cashier Screen | `/cashier` |
 
-## Customer rewards (Kiosk)
+## Customer rewards (Kiosk and Cashier)
 
-Customers can sign in at the kiosk with their email address. We email them a 6-digit
-code from the shop's Gmail account through the Gmail API. The API uses HTTPS, not SMTP,
-which Render's free tier blocks. Customers earn 10 points per $1 (before tax, after
-discounts) and redeem 100 / 300 / 500 points for $1 / $3 / $5 off. No password is needed.
+Customers earn 10 points per $1 (before tax, after discounts) and redeem 100 / 300 / 500
+points for $1 / $3 / $5 off, at the kiosk or at the cashier. No password is needed.
+
+- **Returning customers** just enter their email (or tell it to the cashier). They see
+  their points and earn points on that order without a code. This "earn-only" check-in
+  uses a short-lived signed ticket that pays for one order; it can't redeem points, show
+  the account history, or use or change the saved cup design.
+- **New customers and redemptions** need a 6-digit code emailed from the shop's Gmail
+  account through the Gmail API (HTTPS, not SMTP, which Render's free tier blocks). At
+  the cashier the customer reads the code back to the cashier.
+
 **Codes can be sent to any email address; recipients don't need to be registered
-anywhere.** Guests can always order without signing in. If the Gmail sender or the
-rewards tables aren't set up, the kiosk hides sign-in and works as before.
+anywhere.** Guests can always order without rewards. Customer details are cleared after
+each order, when the order is cleared, after inactivity, or when leaving the page. If the
+Gmail sender or the rewards tables aren't set up, sign-in is hidden and ordering works as
+before (returning customers can still check in to earn if `REWARDS_CODE_SECRET` is set).
 
 Sign-in codes expire after 5 minutes, work once, allow 5 tries, and are replaced when a
 new one is sent. Customers can request a new code every 30 seconds, up to 5 an hour.
@@ -106,8 +115,9 @@ REWARDS_CODE_SECRET=   # required; at least 16 random characters
 
 Generate `REWARDS_CODE_SECRET` with
 `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. It's separate
-from `SESSION_SECRET` (employee sign-in) on purpose. Changing it only stops codes that
-were already emailed, which last 5 minutes anyway.
+from `SESSION_SECRET` (employee sign-in) on purpose. It hashes sign-in codes and signs
+earn-only check-in tickets, so changing it only cancels codes already emailed (they last
+5 minutes) and check-ins in progress (they last 15 minutes).
 
 Never prefix these with `VITE_`, never put them in frontend code, and never commit
 `.env`.

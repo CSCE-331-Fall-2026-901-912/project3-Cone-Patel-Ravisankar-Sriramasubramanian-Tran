@@ -79,7 +79,15 @@
 
 .boba-cup-svg { display: block; }
 
-.boba-cup-fill { transition: y 0.6s ease, height 0.6s ease; }
+.boba-cup-fill,
+.boba-cup-pending { transition: y 0.6s ease, height 0.6s ease; }
+
+.boba-cup-pending-text {
+  margin: 0;
+  max-width: 11rem;
+  color: #487A59;
+  font-weight: 700;
+}
 
 .boba-cup-text {
   margin: 0;
@@ -88,10 +96,17 @@
   max-width: 11rem;
 }
 
-.rewards-panel .boba-cup-text { display: none; }
+.rewards-panel .boba-cup-text,
+.rewards-panel .boba-cup-pending-text { display: none; }
+
+.rewards-pending {
+  color: #487A59;
+  font-weight: 700;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .boba-cup-fill { transition: none; }
+  .boba-cup-fill,
+  .boba-cup-pending { transition: none; }
 }
 
 /* Sign-in dialog */

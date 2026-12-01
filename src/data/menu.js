@@ -10,6 +10,20 @@ export const SIZES = [
   { label: "Large", extra: 0.75 },
 ];
 
+// Menu categories in the order their tabs appear (kiosk, cashier, quiz).
+// A category a manager types that isn't listed here goes after these, A to Z.
+// server/routes/menu.js keeps the same list so "seasonal" is saved as "Seasonal".
+export const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal"];
+
+/** Sorts category names into MENU_CATEGORIES order, then any others A to Z. */
+export function sortCategories(categories) {
+  const rank = (category) => {
+    const index = MENU_CATEGORIES.indexOf(category);
+    return index === -1 ? MENU_CATEGORIES.length : index;
+  };
+  return [...categories].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
 export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
 export const ICE_LEVELS = ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
 

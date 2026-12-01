@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SHOP_NAME } from "../data/menu.js";
+import { SHOP_NAME, sortCategories } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
@@ -13,6 +13,7 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
+import CaffeinatedBadge from "../components/CaffeinatedBadge.jsx";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
@@ -76,7 +77,7 @@ export default function CustomerKiosk() {
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
 
-  const categories = [...new Set(menu.map((drink) => drink.category))];
+  const categories = sortCategories(new Set(menu.map((drink) => drink.category)));
 
   // Translated text when available, otherwise the original English.
   function t(text) {
@@ -468,7 +469,7 @@ export default function CustomerKiosk() {
         setCategory((current) =>
           formattedMenu.some((item) => item.category === current)
             ? current
-            : formattedMenu[0]?.category ?? ""
+            : sortCategories(new Set(formattedMenu.map((item) => item.category)))[0] ?? ""
         );
       } catch (error) {
         if (error.name !== "AbortError") {
@@ -1016,6 +1017,7 @@ export default function CustomerKiosk() {
 
                   <div className="drink-card-info">
                     <span className="drink-name">{t(drink.name)}</span>
+                    <CaffeinatedBadge drink={drink} t={t} />
                     <span className="drink-price">{money(drink.price)}</span>
                   </div>
                 </button>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { money } from "../data/store.js";
-import { SUGAR_LEVELS, TOPPINGS } from "../data/menu.js";
+import { SUGAR_LEVELS, TOPPINGS, sortCategories } from "../data/menu.js";
 import {
   getAvailableFlavorPreferences,
   rankDrinks,
@@ -42,7 +42,7 @@ export default function PreferenceQuiz({
   const headingRef = useRef(null);
 
   const availableMenu = menu.filter((drink) => drink.active);
-  const categories = [...new Set(availableMenu.map((drink) => drink.category))].sort();
+  const categories = sortCategories(new Set(availableMenu.map((drink) => drink.category)));
   const flavors = getAvailableFlavorPreferences(menu);
   const recommendations = useMemo(
     () => rankDrinks(menu, answers),

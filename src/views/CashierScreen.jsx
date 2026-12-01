@@ -5,6 +5,8 @@ import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
+import { sortCategories } from "../data/menu.js";
+import CaffeinatedBadge from "../components/CaffeinatedBadge.jsx";
 
 /**
  * Cashier register, built for speed: every drink on one screen, grouped by
@@ -26,7 +28,7 @@ export default function CashierScreen() {
     return () => controller.abort();
   }, []);
 
-  const categories = [...new Set(menu.map((d) => d.category))];
+  const categories = sortCategories(new Set(menu.map((d) => d.category)));
   const [employees, setEmployees] = useState([]);
   const [employeeError, setEmployeeError] = useState("");
 
@@ -142,6 +144,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
                   .map((drink) => (
                     <button key={drink.id} className="cashier-item" onClick={() => setCustomizing(drink)}>
                       <span>{drink.name}</span>
+                      <CaffeinatedBadge drink={drink} />
                       <span className="cashier-item-price">{money(drink.price)}</span>
                     </button>
                   ))}

@@ -32,8 +32,7 @@ export default function FeaturedDrinks({ staffPicks, favorites, imageForDrink, o
           id="featured-favorites"
           title={t("Customer Favorites")}
           subtitle={t("What everyone keeps ordering")}
-          entries={favorites.map(({ drink, rank }) => ({ drink, note: null, badge: `#${rank}` }))}
-          imageForDrink={imageForDrink}
+          entries={favorites.map(({ drink }) => ({ drink, note: null, badge: null }))}          imageForDrink={imageForDrink}
           onChooseDrink={onChooseDrink}
           t={t}
         />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SHOP_NAME } from "../data/menu.js";
+import { SHOP_NAME, sortCategories } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
@@ -76,7 +76,7 @@ export default function CustomerKiosk() {
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
 
-  const categories = [...new Set(menu.map((drink) => drink.category))];
+  const categories = sortCategories(new Set(menu.map((drink) => drink.category)));
 
   // Translated text when available, otherwise the original English.
   function t(text) {
@@ -468,7 +468,7 @@ export default function CustomerKiosk() {
         setCategory((current) =>
           formattedMenu.some((item) => item.category === current)
             ? current
-            : formattedMenu[0]?.category ?? ""
+            : sortCategories(new Set(formattedMenu.map((item) => item.category)))[0] ?? ""
         );
       } catch (error) {
         if (error.name !== "AbortError") {

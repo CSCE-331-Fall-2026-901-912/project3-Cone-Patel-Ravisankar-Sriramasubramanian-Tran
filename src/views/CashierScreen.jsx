@@ -5,6 +5,7 @@ import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
+import { sortCategories } from "../data/menu.js";
 
 /**
  * Cashier register, built for speed: every drink on one screen, grouped by
@@ -26,7 +27,7 @@ export default function CashierScreen() {
     return () => controller.abort();
   }, []);
 
-  const categories = [...new Set(menu.map((d) => d.category))];
+  const categories = sortCategories(new Set(menu.map((d) => d.category)));
   const [employees, setEmployees] = useState([]);
   const [employeeError, setEmployeeError] = useState("");
 

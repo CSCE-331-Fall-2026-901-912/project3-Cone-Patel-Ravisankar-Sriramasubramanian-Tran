@@ -14,6 +14,15 @@ const router = Router();
 const MAX_PRICE = 999.99;
 const MAX_NAME_LENGTH = 100;
 const MAX_CATEGORY_LENGTH = 50;
+// Same list as MENU_CATEGORIES in src/data/menu.js. A category typed in any
+// capitalization ("seasonal") is saved with this spelling ("Seasonal"), so the
+// drink shows up under the right tab instead of a new one.
+const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal"];
+
+/** Matches a typed category to a standard one, ignoring case. */
+export function standardCategory(category) {
+  return MENU_CATEGORIES.find((name) => name.toLowerCase() === category.toLowerCase()) ?? category;
+}
 
 const fields = `
   m.menu_id, m.item_name, m.category, m.price, m.availability,
@@ -72,7 +81,7 @@ function readFields(body, { partial }) {
     result.name = readText(name, "drink name", MAX_NAME_LENGTH);
   }
   if (category !== undefined || !partial) {
-    result.category = readText(category, "category", MAX_CATEGORY_LENGTH);
+    result.category = standardCategory(readText(category, "category", MAX_CATEGORY_LENGTH));
   }
   if (price !== undefined || !partial) {
     const number = typeof price === "string" && price.trim() ? Number(price) : price;

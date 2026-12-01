@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { SIZES, SUGAR_LEVELS, ICE_LEVELS, TOPPINGS } from "../data/menu.js";
-import CaffeinatedBadge from "./CaffeinatedBadge.jsx";
 import { itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 
@@ -43,7 +42,6 @@ export default function CustomizeDialog({
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="customize-title">
       <div className={`dialog ${compact ? "dialog-compact" : ""}`}>
         <h2 id="customize-title">{t(drink.name)}</h2>
-        <CaffeinatedBadge drink={drink} t={t} />
 
         <OptionGroup label={t("Size")}>
           {SIZES.map((s) => (

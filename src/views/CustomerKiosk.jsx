@@ -16,7 +16,10 @@ import CupDesigner from "../components/CupDesigner.jsx";
 import CaffeinatedBadge from "../components/CaffeinatedBadge.jsx";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
-import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
+import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate, signOutRewards } from "../data/rewards.js";
+import FeaturedDrinks from "../components/FeaturedDrinks.jsx";
+import { fetchPopularDrinks } from "../data/api.js";
+import { STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
 // (a warning shows first), so the next customer can't use their account.
@@ -80,6 +83,7 @@ export default function CustomerKiosk() {
   const [language, setLanguage] = useState("EN");
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
+  const [popular, setPopular] = useState([]); // best sellers for the front page
 
   const categories = sortCategories(new Set(menu.map((drink) => drink.category)));
 
@@ -107,6 +111,13 @@ export default function CustomerKiosk() {
     const texts = [
       // Header and search
       "Tap a drink to customize it",
+      "Staff Picks",
+      "Hand-picked by our team",
+      "Customer Favorites",
+      "What everyone keeps ordering",
+      ...STAFF_PICKS.map((pick) => pick.blurb),
+      "points with this order",
+      "Reward unlocked!",
       "Need a little inspiration?",
       "Answer 4 quick questions to discover your perfect boba match!",
       "Find Your Perfect Drink",
@@ -492,6 +503,15 @@ export default function CustomerKiosk() {
     return () => controller.abort();
   }, []);
 
+  // Best sellers for the front page. If this fails, only staff picks are shown.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPopularDrinks(controller.signal)
+      .then(setPopular)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const [customizing, setCustomizing] = useState(null); // drink being customized
   const [cart, setCart] = useState([]);
   const [reviewing, setReviewing] = useState(false); // showing the order review step
@@ -651,6 +671,13 @@ export default function CustomerKiosk() {
 
   // Search all categories when typing; otherwise show the selected category.
   const searchTerm = search.trim().toLowerCase();
+
+  const featured = buildFeaturedSections(menu, popular);
+
+  // Points this order would earn (after any reward), previewed on the rewards cup.
+  const pendingPoints = rewardsSession && cart.length > 0
+    ? rewardsEstimate(cart, redeemPoints).pointsEarned
+    : 0;
 
   const filteredMenu = menu.filter((drink) => {
     if (searchTerm) {
@@ -942,6 +969,16 @@ export default function CustomerKiosk() {
         </p>
       )}
 
+      {!searchTerm && !loading && !menuError && (
+        <FeaturedDrinks
+          staffPicks={featured.staffPicks}
+          favorites={featured.favorites}
+          imageForDrink={(drink) => DRINK_IMAGES_BY_NAME[normalizeDrinkName(drink.name)] ?? null}
+          onChooseDrink={openCustomization}
+          t={t}
+        />
+      )}
+
       <div className="kiosk-search">
         <label htmlFor="kiosk-drink-search">{t("Search drinks")}</label>
 
@@ -1044,6 +1081,7 @@ export default function CustomerKiosk() {
             onSignIn={() => setSignInOpen(true)}
             onSignOut={() => clearRewards()}
             cupDesign={cupDesignInfo}
+            pendingPoints={pendingPoints}
             onDesignCup={() => {
               setRewardsNotice("");
               setDesignerOpen(true);

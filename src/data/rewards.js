@@ -97,3 +97,30 @@ export function rewardChoices(points, subtotal) {
     fitsOrder: tier.discount < subtotal - 0.0001,
   }));
 }
+
+/**
+ * Cashier-only, read-only points lookup: GET /api/rewards/lookup?email= (employee
+ * session cookie). Resolves to the customer's account; rejects with the server's
+ * message (`status` 404 when they haven't joined rewards at a kiosk).
+ * @param {string} email
+ * @returns {Promise<{ maskedEmail: string, points: number, progress: object,
+ *   rewards: { points: number, discount: number, available: boolean }[] }>}
+ */
+export async function lookupRewardsAccount(email) {
+  let response;
+  try {
+    response = await fetch(`${API_URL}/api/rewards/lookup?email=${encodeURIComponent(email.trim())}`, {
+      credentials: "include",
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check the connection and try again.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || "Something went wrong. Please try again.");
+    error.status = response.status;
+    error.code = data.code;
+    throw error;
+  }
+  return data.account;
+}

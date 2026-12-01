@@ -6,8 +6,9 @@ import { createGmailEmail } from "../services/gmailEmail.js";
 import { CODE_RULES, codeSecretConfigured, sendEmailCode } from "../services/emailCodes.js";
 import {
   POINTS_PER_DOLLAR, REWARD_TIERS, findActiveCustomer, loadAccount, readBearerToken,
-  revokeSession, rewardsTablesReady, unavailableError, verifyCodeAndSignIn,
+  lookupAccountByEmail, revokeSession, rewardsTablesReady, unavailableError, verifyCodeAndSignIn,
 } from "../services/rewards.js";
+import { requireRole } from "../middleware/authorize.js";
 import { pool } from "../db.js";
 import { loadCupDesign, saveCupDesign } from "../services/cupDesigns.js";
 
@@ -23,6 +24,9 @@ export const IP_LIMITS = {
   sends: { limit: 30, windowMs: 15 * MINUTE },
   checks: { limit: 60, windowMs: 15 * MINUTE },
 };
+// Cashier lookups are per signed-in employee, so one register can't be used to
+// probe for which emails are enrolled.
+export const LOOKUP_LIMIT = { limit: 30, windowMs: 5 * MINUTE };
 
 const EMAIL_UNAVAILABLE = "Email sign-in is unavailable right now. You can still order as a guest.";
 
@@ -147,6 +151,32 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
       res.json({ account, expiresAt });
     } catch (error) {
       sendError(res, error, "Unable to load your rewards");
+    }
+  });
+
+  // GET /api/rewards/lookup?email= - cashier/manager only. Read-only points meter for
+  // a customer at the register: masked email, points and progress. Never creates an
+  // account and returns 404 if the email hasn't enrolled at a kiosk.
+  router.get("/lookup", requireRole("cashier", "manager"), async (req, res) => {
+    const email = normalizeEmail(req.query.email);
+    if (!email) return fail(res, 400, "Enter a valid email address", "invalid_email");
+
+    const key = `lookup:${req.employee.employee_id}`;
+    const wait = limiter.wait(key, LOOKUP_LIMIT.limit, LOOKUP_LIMIT.windowMs);
+    if (wait > 0) {
+      return fail(res, 429, "Too many lookups. Please wait a moment.", "rate_limited", { retryAfter: wait });
+    }
+    limiter.record(key);
+
+    try {
+      if (!(await rewardsTablesReady())) throw unavailableError();
+      const account = await lookupAccountByEmail(email);
+      if (!account) {
+        return fail(res, 404, "No rewards account found for that email. The customer can join at the kiosk.", "no_account");
+      }
+      res.json({ account });
+    } catch (error) {
+      sendError(res, error, "Unable to look up rewards");
     }
   });
 

@@ -15,10 +15,11 @@ import "./CupDesigner.css";
  * @param {() => void} props.onSignOut
  * @param {object|null} [props.cupDesign] From GET /api/rewards/cup-design, or null while loading.
  * @param {() => void} [props.onDesignCup] Opens the cup designer (only offered once unlocked).
+ * @param {number} [props.pendingPoints] Points the current cart would earn, previewed on the cup.
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
 export default function RewardsPanel({
-  status, account, onSignIn, onSignOut, cupDesign = null, onDesignCup, t = (text) => text,
+  status, account, onSignIn, onSignOut, cupDesign = null, onDesignCup, pendingPoints = 0, t = (text) => text,
 }) {
   if (account) {
     return (
@@ -33,11 +34,14 @@ export default function RewardsPanel({
           </button>
         </div>
         <div className="rewards-panel-body">
-          <BobaCupProgress points={account.points} progress={account.progress} size={64} t={t} />
+          <BobaCupProgress points={account.points} progress={account.progress} size={64} pendingPoints={pendingPoints} t={t} />
           <div>
             <p className="rewards-points">
               <strong>{account.points}</strong> {t("points")}
             </p>
+            {pendingPoints > 0 && (
+              <p className="rewards-pending small">+{pendingPoints} {t("points with this order")}</p>
+            )}
             <ul className="rewards-tier-list">
               {account.rewards.map((reward) => (
                 <li key={reward.points} className={reward.available ? "rewards-tier-ready" : "muted"}>

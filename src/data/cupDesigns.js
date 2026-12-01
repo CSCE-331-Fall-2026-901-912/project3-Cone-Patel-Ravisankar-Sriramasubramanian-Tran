@@ -4,11 +4,7 @@
 
 import { request } from "./rewards.js";
 
-export const UNLOCK_POINTS = 200;
-export const MAX_STICKERS = 10;
-export const MAX_TEXT_LENGTH = 16;
-// Letters, numbers, spaces and simple punctuation (same rule as the server).
-export const TEXT_PATTERN = /^[\p{L}\p{N} !?.,'&+-]*$/u;
+export { UNLOCK_POINTS, MAX_STICKERS, MAX_TEXT_LENGTH, TEXT_PATTERN } from "../../config/rewards.js";
 
 export const CUP_COLORS = [
   { value: "cream", label: "Cream", hex: "#FFF8EE" },

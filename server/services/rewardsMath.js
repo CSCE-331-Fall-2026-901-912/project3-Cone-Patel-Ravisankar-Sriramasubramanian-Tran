@@ -1,13 +1,8 @@
-// Customer rewards math. Amounts are integer cents; 1 reward point = 1 cent off.
+// Customer rewards math. Amounts are integer cents; discount tiers are defined in shared configuration.
 // The server is the only place points and discounts are decided.
 
-export const POINTS_PER_DOLLAR = 10;
-
-export const REWARD_TIERS = Object.freeze([
-  Object.freeze({ points: 100, discountCents: 100 }),
-  Object.freeze({ points: 300, discountCents: 300 }),
-  Object.freeze({ points: 500, discountCents: 500 }),
-]);
+import { POINTS_PER_DOLLAR, REWARD_TIERS } from "../../config/rewards.js";
+export { POINTS_PER_DOLLAR, REWARD_TIERS };
 
 /** An error with the HTTP status and machine-readable code the API should send. */
 export class RewardsError extends Error {
@@ -27,7 +22,7 @@ export function findTier(points) {
 }
 
 /**
- * 10 points per dollar, rounded down to whole points: $6.75 -> 67 points.
+ * Configured points per dollar, rounded down to whole points.
  * @param {number} cents
  * @returns {number}
  */

@@ -1,6 +1,6 @@
 import BobaCupProgress from "./BobaCupProgress.jsx";
 import CupArt, { describeDesign } from "./CupArt.jsx";
-import { POINTS_PER_DOLLAR } from "../data/rewards.js";
+import { POINTS_PER_DOLLAR, MAX_REWARD_DISCOUNT } from "../data/rewards.js";
 import "./Rewards.css";
 import "./CupDesigner.css";
 
@@ -79,7 +79,7 @@ export default function RewardsPanel({
     <section className="rewards-panel" aria-label={t("Boba Bliss Rewards")}>
       <h3>{t("Boba Bliss Rewards")}</h3>
       <p className="muted small">
-        {t("Earn")} {POINTS_PER_DOLLAR} {t("points per $1 and get up to $5 off.")}
+        {t("Earn")} {POINTS_PER_DOLLAR} {t("points per $1 and get up to")} ${MAX_REWARD_DISCOUNT} {t("off")}.
       </p>
       {status.emailAvailable || status.checkInAvailable ? (
         <button type="button" className="btn btn-primary" onClick={onSignIn}>

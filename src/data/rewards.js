@@ -4,12 +4,11 @@
 import { API_URL } from "./api.js";
 import { itemPrice, TAX_RATE } from "./orders.js";
 
-export const POINTS_PER_DOLLAR = 10;
-export const REWARD_TIERS = [
-  { points: 100, discount: 1 },
-  { points: 300, discount: 3 },
-  { points: 500, discount: 5 },
-];
+import { POINTS_PER_DOLLAR, REWARD_TIERS as SHARED_TIERS } from "../../config/rewards.js";
+export { POINTS_PER_DOLLAR, MAX_REWARD_DISCOUNT } from "../../config/rewards.js";
+export const REWARD_TIERS = SHARED_TIERS.map(({ points, discountCents }) => ({
+  points, discount: discountCents / 100,
+}));
 
 /**
  * Request to /api/rewards with an optional rewards bearer token (never cookies).

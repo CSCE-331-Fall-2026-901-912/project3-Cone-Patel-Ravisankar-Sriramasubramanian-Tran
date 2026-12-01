@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { pool } from "../db.js";
 import { RewardsError } from "./rewardsMath.js";
 
-export const UNLOCK_POINTS = 200;
+import { UNLOCK_POINTS, MAX_STICKERS, MAX_TEXT_LENGTH, TEXT_PATTERN } from "../../config/rewards.js";
+export { UNLOCK_POINTS, MAX_STICKERS, MAX_TEXT_LENGTH };
 
 // The options the designer offers. src/data/cupDesigns.js has the same lists
 // for the kiosk; keep the two in sync.
@@ -17,10 +18,6 @@ export const PATTERNS = ["none", "dots", "stripes", "checks"];
 export const TEXT_COLORS = ["brown", "white", "pink", "black"];
 export const STICKERS = ["heart", "star", "pearl", "flower", "sparkle", "cat", "moon", "music", "sun", "leaf"];
 
-export const MAX_STICKERS = 10;
-export const MAX_TEXT_LENGTH = 16;
-// Letters, numbers, spaces and simple punctuation; the kitchen prints this.
-const TEXT_PATTERN = /^[\p{L}\p{N} !?.,'&+-]*$/u;
 
 const createTablesSql = readFileSync(new URL("../sql/cup_designs.sql", import.meta.url), "utf8");
 

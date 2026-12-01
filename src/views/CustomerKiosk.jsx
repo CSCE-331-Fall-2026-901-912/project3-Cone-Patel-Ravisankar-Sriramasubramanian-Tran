@@ -13,6 +13,7 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
+import CaffeinatedBadge from "../components/CaffeinatedBadge.jsx";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
 import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, signOutRewards } from "../data/rewards.js";
@@ -1016,6 +1017,7 @@ export default function CustomerKiosk() {
 
                   <div className="drink-card-info">
                     <span className="drink-name">{t(drink.name)}</span>
+                    <CaffeinatedBadge drink={drink} t={t} />
                     <span className="drink-price">{money(drink.price)}</span>
                   </div>
                 </button>

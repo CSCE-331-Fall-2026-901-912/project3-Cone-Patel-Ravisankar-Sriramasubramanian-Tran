@@ -59,6 +59,16 @@ psql "host=<DB_HOST> dbname=<DB_NAME> user=<DB_USER> sslmode=require" \
   -v ON_ERROR_STOP=1 -f server/sql/customer_rewards.sql
 ```
 
+Then apply `server/sql/rewards_customer_name.sql` (adds an optional `first_name`
+column, also safe to run twice). New members give a first name when they join, and
+it's printed on receipts once they've verified their email. Until this is applied,
+rewards work as before and no names are saved.
+
+```bash
+psql "host=<DB_HOST> dbname=<DB_NAME> user=<DB_USER> sslmode=require" \
+  -v ON_ERROR_STOP=1 -f server/sql/rewards_customer_name.sql
+```
+
 ### 2. Google Cloud Console (one-time, about 10 minutes)
 
 The sender is completely separate from employee Google sign-in: its own Google Cloud

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
-import { checkInRewards, checkVerification, isValidEmail, POINTS_PER_DOLLAR, startVerification } from "../data/rewards.js";
+import {
+  checkInRewards, checkVerification, isValidEmail, isValidFirstName, POINTS_PER_DOLLAR, startVerification,
+} from "../data/rewards.js";
 import "./Rewards.css";
 
 // Quick buttons so touch-screen customers type less.
@@ -10,7 +12,8 @@ const EMAIL_DOMAINS = ["@gmail.com", "@tamu.edu", "@yahoo.com", "@outlook.com"];
  * Rewards dialog for the kiosk.
  * - Returning customers enter their email and are checked in without a code
  *   (earn-only: they earn points on this order but can't redeem).
- * - New customers get a 6-digit email code to join (a verified sign-in).
+ * - New customers give a first name (for receipts), then get a 6-digit email code
+ *   to join (a verified sign-in).
  * - With `verifyEmail`, a checked-in customer verifies with a code so they can redeem.
  * The email address is only passed back for a check-in, so the kiosk can verify
  * it later; the kiosk forgets it when the customer is done.
@@ -23,9 +26,10 @@ const EMAIL_DOMAINS = ["@gmail.com", "@tamu.edu", "@yahoo.com", "@outlook.com"];
  * @param {(text: string) => string} [props.t] Kiosk translator.
  */
 export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (text) => text }) {
-  const [step, setStep] = useState(verifyEmail ? "sending" : "email"); // sending | email | code | welcome
+  const [step, setStep] = useState(verifyEmail ? "sending" : "email"); // sending | email | name | code | welcome
   const [email, setEmail] = useState(verifyEmail ?? "");
   const [newMember, setNewMember] = useState(false);
+  const [firstName, setFirstName] = useState("");
   const [code, setCode] = useState("");
   const [maskedEmail, setMaskedEmail] = useState("");
   const [expiresAt, setExpiresAt] = useState(0);
@@ -38,12 +42,14 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
   const [session, setSession] = useState(null);
   const headingRef = useRef(null);
   const emailRef = useRef(null);
+  const nameRef = useRef(null);
 
   const cancel = useCallback(() => !busy && onCancel(), [busy, onCancel]);
   useEscapeKey(cancel);
 
   useEffect(() => {
     if (step === "email") emailRef.current?.focus();
+    else if (step === "name") nameRef.current?.focus();
     else headingRef.current?.focus();
   }, [step]);
 
@@ -96,9 +102,16 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
       setBusy(false);
     }
     if (isNewEmail) {
+      // New member: ask their first name before emailing the code.
       setNewMember(true);
-      await sendCode(undefined, email, true);
+      setStep("name");
     }
+  }
+
+  function submitName(event) {
+    event.preventDefault();
+    if (busy || !isValidFirstName(firstName)) return;
+    sendCode();
   }
 
   async function sendCode(event, address = email, force = false) {
@@ -128,7 +141,8 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
     setBusy(true);
     setError("");
     try {
-      const result = await checkVerification(email.trim(), fullCode);
+      const name = newMember && !verifyEmail ? firstName.trim().replace(/\s+/g, " ") : undefined;
+      const result = await checkVerification(email.trim(), fullCode, name);
       setEmail("");
       setCode("");
       if (verifyEmail) {
@@ -182,6 +196,7 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
   }
 
   function changeEmail() {
+    setNewMember(false);
     setStep("email");
     setCode("");
     setError("");
@@ -266,6 +281,44 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
               </button>
             </div>
             <p className="muted small">{t("We only use your email for rewards sign-in codes.")}</p>
+          </form>
+        )}
+
+        {step === "name" && (
+          <form onSubmit={submitName} className="rewards-form" noValidate>
+            <h2 id="rewards-signin-title" ref={headingRef} tabIndex={-1}>{t("Welcome! Let's get you enrolled")}</h2>
+            <label className="rewards-email-label">
+              {t("First name")}
+              <input
+                ref={nameRef}
+                className="rewards-email-input"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="words"
+                spellCheck={false}
+                maxLength={30}
+                value={firstName}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  setError("");
+                }}
+                disabled={busy}
+              />
+            </label>
+            <p className="muted small">{t("We'll show it on your receipts.")}</p>
+            {error && <p className="rewards-error" role="alert">{error}</p>}
+            <div className="rewards-actions">
+              <button type="button" className="btn btn-lg" onClick={changeEmail} disabled={busy}>
+                {t("Change email")}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary btn-lg"
+                disabled={busy || !isValidFirstName(firstName) || emailDown || resendIn > 0}
+              >
+                {busy ? t("Sending…") : resendIn > 0 ? `${t("Wait")} ${resendIn}s` : t("Email me a code")}
+              </button>
+            </div>
           </form>
         )}
 

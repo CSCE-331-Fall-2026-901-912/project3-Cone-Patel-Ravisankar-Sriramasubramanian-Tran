@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import BobaCupProgress from "./BobaCupProgress.jsx";
 import {
-  REWARD_TIERS, checkVerification, isValidEmail, lookupRewardsAccount, startVerification,
+  REWARD_TIERS, checkVerification, isValidEmail, isValidFirstName, lookupRewardsAccount, startVerification,
 } from "../data/rewards.js";
 import { money } from "../data/store.js";
 import "./Rewards.css";
@@ -43,7 +43,7 @@ export function checkRedemption(input, balance, subtotal) {
  * Compact rewards panel in the cashier's order sidebar: small cup meter, points,
  * masked email, points this order earns, and how many points to redeem. Looking a
  * customer up lets the order earn points; redeeming is verified at payment (see
- * RedeemVerification). New customers can register with an email code.
+ * RedeemVerification). New customers can register with a first name and an email code.
  * @param {object} props
  * @param {CashierRewardsCustomer|null} props.customer
  * @param {(customer: CashierRewardsCustomer|null) => void} props.onCustomerChange null clears.
@@ -61,11 +61,15 @@ export default function CashierRewardsLookup({
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(null); // email with no account
   const [registering, setRegistering] = useState(null); // email being registered with a code
+  const [firstName, setFirstName] = useState("");
+  const [nameDone, setNameDone] = useState(false); // first name entered; code sent
 
   // When the order clears the customer, reset this panel too.
   useEffect(() => {
     if (customer) return;
     setRegistering(null);
+    setFirstName("");
+    setNameDone(false);
   }, [customer]);
 
   async function lookUp(event) {
@@ -105,6 +109,8 @@ export default function CashierRewardsLookup({
     setError("");
     setNotFound(null);
     setRegistering(null);
+    setFirstName("");
+    setNameDone(false);
   }
 
   const account = customer?.account;
@@ -149,24 +155,53 @@ export default function CashierRewardsLookup({
             <span className="small"><strong>Join rewards</strong></span>
             <button type="button" className="btn-link" onClick={clear}>Clear</button>
           </div>
-          <EmailCodeForm
-            email={registering}
-            label="Code to join"
-            submitLabel="Join"
-            onVerified={(session) => {
-              onCustomerChange({
-                account: session.account,
-                verified: true,
-                earnTicket: null,
-                token: session.token,
-                email: null,
-                expiresAt: session.expiresAt,
-                isNew: session.isNew,
-              });
-              setRegistering(null);
-              setNotFound(null);
-            }}
-          />
+          {!nameDone ? (
+            <form
+              className="cashier-rewards-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (isValidFirstName(firstName)) setNameDone(true);
+              }}
+            >
+              <div className="cashier-rewards-controls">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  maxLength={30}
+                  placeholder="First name"
+                  aria-label="Customer first name"
+                  autoFocus
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+                <button type="submit" className="btn btn-small btn-primary" disabled={!isValidFirstName(firstName)}>
+                  Send code
+                </button>
+              </div>
+            </form>
+          ) : (
+            <EmailCodeForm
+              email={registering}
+              firstName={firstName.trim().replace(/\s+/g, " ")}
+              label="Code to join"
+              submitLabel="Join"
+              onVerified={(session) => {
+                onCustomerChange({
+                  account: session.account,
+                  verified: true,
+                  earnTicket: null,
+                  token: session.token,
+                  email: null,
+                  expiresAt: session.expiresAt,
+                  isNew: session.isNew,
+                });
+                setRegistering(null);
+                setNotFound(null);
+                setFirstName("");
+                setNameDone(false);
+              }}
+            />
+          )}
         </>
       ) : (
         <form className="cashier-rewards-form" onSubmit={lookUp}>
@@ -216,8 +251,11 @@ export function RedeemVerification({ email, onVerified }) {
   return <EmailCodeForm email={email} label="Code from the customer's email" submitLabel="Verify" autoFocus onVerified={onVerified} />;
 }
 
-/** Sends a sign-in code to `email` once, then checks the 6-digit code the customer reads back. */
-function EmailCodeForm({ email, label, submitLabel, autoFocus = false, onVerified }) {
+/**
+ * Sends a sign-in code to `email` once, then checks the 6-digit code the customer
+ * reads back. `firstName` is sent along when a new member registers.
+ */
+function EmailCodeForm({ email, firstName = undefined, label, submitLabel, autoFocus = false, onVerified }) {
   const [maskedEmail, setMaskedEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -261,7 +299,7 @@ function EmailCodeForm({ email, label, submitLabel, autoFocus = false, onVerifie
     setBusy(true);
     setError("");
     try {
-      onVerified(await checkVerification(email, code));
+      onVerified(await checkVerification(email, code, firstName));
     } catch (err) {
       setCode("");
       setError(err.code === "incorrect_code" && Number.isInteger(err.attemptsLeft)

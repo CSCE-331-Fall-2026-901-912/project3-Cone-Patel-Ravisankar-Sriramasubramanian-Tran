@@ -73,9 +73,10 @@ export function startVerification(email) {
   return request("/verify/start", { method: "POST", body: { email } });
 }
 
-// POST /api/rewards/verify/check { email, code } -> { token, expiresAt, isNew, account }
-export function checkVerification(email, code) {
-  return request("/verify/check", { method: "POST", body: { email, code } });
+// POST /api/rewards/verify/check { email, code, firstName? } -> { token, expiresAt, isNew, account }
+// firstName is sent when a new member joins (saved on their account for receipts).
+export function checkVerification(email, code, firstName = undefined) {
+  return request("/verify/check", { method: "POST", body: { email, code, ...(firstName && { firstName }) } });
 }
 
 // GET /api/rewards/account -> { account, expiresAt }
@@ -86,6 +87,12 @@ export function fetchRewardsAccount(token) {
 // POST /api/rewards/sign-out. keepalive lets it finish while the page closes.
 export function signOutRewards(token) {
   return request("/sign-out", { method: "POST", token, keepalive: true }).catch(() => {});
+}
+
+/** Quick check of a first name before sending (letters, spaces, ' . -; up to 30). */
+export function isValidFirstName(name) {
+  const value = String(name ?? "").trim().replace(/\s+/g, " ");
+  return value.length >= 1 && value.length <= 30 && /^\p{L}[\p{L}\p{M} .'-]*$/u.test(value);
 }
 
 // Quick check before sending; the server does the full validation.

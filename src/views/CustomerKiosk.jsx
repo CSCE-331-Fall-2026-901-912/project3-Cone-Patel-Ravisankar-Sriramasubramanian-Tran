@@ -6,7 +6,6 @@ import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx"
 import OrderReview from "../components/OrderReview.jsx";
 import PreferenceQuiz from "../components/PreferenceQuiz.jsx";
 import Receipt from "../components/Receipt.jsx";
-import { useCurrentUser } from "../data/auth.js";
 import { WeatherBanner } from "../components/Weather.jsx";
 import { getAvailableFlavorPreferences } from "../data/drinkRecommendations.js";
 import RewardsSignIn from "../components/RewardsSignIn.jsx";
@@ -279,6 +278,8 @@ export default function CustomerKiosk() {
       "Your rewards check-in has ended. Enter your email again or check out as a guest.",
       "Verify your email to redeem points.",
       "No rewards account found for that email.",
+      "First name",
+      "We'll show it on your receipts.",
       "Are you still there?",
       "For your privacy, we'll sign you out of rewards in",
       "seconds.",
@@ -521,7 +522,6 @@ export default function CustomerKiosk() {
   const [reviewing, setReviewing] = useState(false); // showing the order review step
   const [confirmation, setConfirmation] = useState(null); // the placed order, shown after checkout
   const [showReceipt, setShowReceipt] = useState(false);
-  const user = useCurrentUser(); // signed-in employee, if any (their name goes on the receipt)
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [quizOpen, setQuizOpen] = useState(false);
@@ -775,7 +775,11 @@ export default function CustomerKiosk() {
     }
     try {
       const result = await placeOrder(cart, { source: "Kiosk", rewards });
-      setConfirmation({ ...result, items: cart, payment: "Card", customerName: user?.name ?? null, placedAt: Date.now() });
+      // Guest orders say "Guest". A rewards order shows the member's first name
+      // (verified sign-ins only), or their masked email for an earn-only check-in
+      // or an older account with no name.
+      const customerName = result.rewards ? (result.rewards.firstName ?? result.rewards.maskedEmail) : "Guest";
+      setConfirmation({ ...result, items: cart, payment: "Card", customerName, placedAt: Date.now() });
       setShowReceipt(true);
       setCart([]);
       setReviewing(false);

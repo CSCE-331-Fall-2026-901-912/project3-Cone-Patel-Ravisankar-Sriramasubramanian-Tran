@@ -213,7 +213,10 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
     }
     try {
       const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment, rewards });
-      setReceipt({ ...result, items: cart, payment, placedAt: Date.now() });
+      // Guest orders say "Guest"; rewards orders show the member's first name, or
+      // their masked email when there's no name to show.
+      const customerName = result.rewards ? (result.rewards.firstName ?? result.rewards.maskedEmail) : "Guest";
+      setReceipt({ ...result, items: cart, payment, customerName, placedAt: Date.now() });
       setCart([]);
       // Next customer. The server already ended a verified sign-in with this order.
       clearRewardsCustomer({ endOnServer: false });

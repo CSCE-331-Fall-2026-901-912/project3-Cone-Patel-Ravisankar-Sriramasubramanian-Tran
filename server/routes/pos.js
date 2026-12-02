@@ -156,7 +156,10 @@ router.get('/', async (_req, res) => {
 
 // POST /api/pos/orders { items, source: "Kiosk" | "Cashier", payment, rewards? }
 //   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
-// rewards.useCupDesign: true puts the customer's saved cup design on every drink.
+// rewards is either { earnTicket } (earn-only check-in: earns points, can't redeem)
+// or { requestKey, redeemPoints, useCupDesign? } with a verified bearer token.
+// rewards.useCupDesign: true puts the customer's saved cup design on every drink
+// (verified sign-ins only).
 // Prices come from the database, never the request. Everything (orders, sales,
 // rewards points) is saved in one transaction, so a failed order changes nothing.
 // A retried rewards checkout (same requestKey) returns the original result with 200.
@@ -167,8 +170,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       items.length < 1 || items.length > 100) {
     return res.status(400).json({ error: 'Invalid order details' });
   }
-  // Optional customer rewards (kiosk only): { requestKey, redeemPoints } plus a
-  // rewards bearer token. Without it this is a normal guest order.
+  // Optional customer rewards at the kiosk or cashier (see readRewardsCheckout).
+  // Without it this is a normal guest order.
   let rewardsRequest = null;
   try {
     if (rewards != null) rewardsRequest = readRewardsCheckout(req, source);
@@ -272,7 +275,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       note: 'Each cart line is saved as a separate database order; payment and source are not stored.',
     };
     // Before finishRewardsCheckout, so a retried checkout returns the same cup.
-    if (rewardsContext && rewards.useCupDesign === true) {
+    // Earn-only check-ins (no session) can't use the saved design.
+    if (rewardsContext && rewardsContext.sessionId != null && rewards.useCupDesign === true) {
       result.cupDesign = await attachCupDesignToOrders(client, rewardsContext.customerId, newOrderIds);
     }
     if (plan) result = await finishRewardsCheckout(client, rewardsContext, plan, newOrderIds, result);

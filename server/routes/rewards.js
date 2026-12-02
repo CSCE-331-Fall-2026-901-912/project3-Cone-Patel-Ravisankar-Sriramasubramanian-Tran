@@ -6,7 +6,7 @@ import { createGmailEmail } from "../services/gmailEmail.js";
 import { CODE_RULES, codeSecretConfigured, sendEmailCode } from "../services/emailCodes.js";
 import {
   POINTS_PER_DOLLAR, REWARD_TIERS, findActiveCustomer, loadAccount, readBearerToken,
-  lookupAccountByEmail, revokeSession, rewardsTablesReady, unavailableError, verifyCodeAndSignIn,
+  lookupAccountByEmail, normalizeFirstName, revokeSession, rewardsTablesReady, unavailableError, verifyCodeAndSignIn,
 } from "../services/rewards.js";
 import { requireRole } from "../middleware/authorize.js";
 import { pool } from "../db.js";
@@ -115,7 +115,8 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
     });
   });
 
-  // POST /api/rewards/verify/check { email, code } - sign in or enroll
+  // POST /api/rewards/verify/check { email, code, firstName? } - sign in or enroll.
+  // firstName (optional) is saved for a new member, or one who has no name yet.
   router.post("/verify/check", async (req, res) => {
     const email = normalizeEmail(req.body?.email);
     const code = req.body?.code;
@@ -123,12 +124,17 @@ export function createRewardsRouter({ mailer = createGmailEmail(), limiter = new
     if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
       return fail(res, 400, "Enter the 6-digit code from the email", "invalid_code");
     }
+    const rawName = req.body?.firstName;
+    const firstName = rawName == null || rawName === "" ? null : normalizeFirstName(rawName);
+    if (rawName != null && rawName !== "" && !firstName) {
+      return fail(res, 400, "Enter a first name using letters only (up to 30).", "invalid_name");
+    }
     if (!emailAvailable()) return fail(res, 503, EMAIL_UNAVAILABLE, "email_unavailable");
     if (ipWait(res, "checks", req.ip)) return undefined;
 
     try {
       if (!(await rewardsTablesReady())) throw unavailableError();
-      const outcome = await verifyCodeAndSignIn(email, code);
+      const outcome = await verifyCodeAndSignIn(email, code, firstName);
       if (outcome.result === "incorrect") {
         return fail(res, 400, "That code isn't right. Check the email and try again.", "incorrect_code",
           { attemptsLeft: outcome.attemptsLeft });

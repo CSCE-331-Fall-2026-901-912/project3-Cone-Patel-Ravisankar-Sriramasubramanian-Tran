@@ -45,10 +45,54 @@ export async function rewardsTablesReady(client = pool) {
   return tablesReady;
 }
 
+// rewards_customer.first_name comes from a later migration
+// (server/sql/rewards_customer_name.sql). Until it's applied, names aren't saved.
+let nameColumnReady = false;
+let lastNameColumnCheck = 0;
+
+/**
+ * Whether rewards_customer has the first_name column (checked at most every 30 s
+ * until it appears).
+ * @param {import("pg").Pool|import("pg").PoolClient} [client]
+ * @returns {Promise<boolean>}
+ */
+export async function firstNameColumnReady(client = pool) {
+  if (nameColumnReady) return true;
+  if (Date.now() - lastNameColumnCheck < 30000 && lastNameColumnCheck !== 0) return false;
+  const result = await client.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'rewards_customer' AND column_name = 'first_name'`
+  );
+  lastNameColumnCheck = Date.now();
+  nameColumnReady = result.rowCount > 0;
+  return nameColumnReady;
+}
+
+/** SQL for the first_name column, or NULL when the migration isn't applied yet. */
+async function firstNameSql(client) {
+  return (await firstNameColumnReady(client)) ? "first_name" : "NULL::text AS first_name";
+}
+
+const FIRST_NAME_PATTERN = /^\p{L}[\p{L}\p{M} .'-]*$/u;
+
+/**
+ * Tidies a first name typed at signup: trims and collapses spaces.
+ * @param {unknown} value
+ * @returns {string|null} null when it's missing, too long (over 30 characters) or
+ *   has characters other than letters, spaces, apostrophes, periods and hyphens.
+ */
+export function normalizeFirstName(value) {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/\s+/g, " ");
+  return name.length >= 1 && name.length <= 30 && FIRST_NAME_PATTERN.test(name) ? name : null;
+}
+
 // For tests that create the tables mid-run.
 export function resetRewardsTablesCheck() {
   tablesReady = false;
   lastTableCheck = 0;
+  nameColumnReady = false;
+  lastNameColumnCheck = 0;
 }
 
 export function unavailableError() {
@@ -82,7 +126,7 @@ function sessionEnded() {
  *   expiresAt?: number, isNew?: boolean, account?: RewardsAccount }>} token,
  *   expiresAt, isNew and account are only present when result is "approved".
  */
-export async function verifyCodeAndSignIn(email, code) {
+export async function verifyCodeAndSignIn(email, code, firstName = null) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -93,12 +137,21 @@ export async function verifyCodeAndSignIn(email, code) {
       return check;
     }
 
+    // A first name is saved when the account is created, or added to an account
+    // that doesn't have one yet; an existing name is never replaced here.
+    const saveName = firstName != null && (await firstNameColumnReady(client));
     const customer = await client.query(
-      `INSERT INTO rewards_customer (email)
-       VALUES ($1)
-       ON CONFLICT (email) DO UPDATE SET last_verified_at = CURRENT_TIMESTAMP
-       RETURNING customer_id, (xmax = 0) AS is_new`,
-      [email]
+      saveName
+        ? `INSERT INTO rewards_customer (email, first_name)
+           VALUES ($1, $2)
+           ON CONFLICT (email) DO UPDATE SET last_verified_at = CURRENT_TIMESTAMP,
+             first_name = COALESCE(rewards_customer.first_name, EXCLUDED.first_name)
+           RETURNING customer_id, (xmax = 0) AS is_new`
+        : `INSERT INTO rewards_customer (email)
+           VALUES ($1)
+           ON CONFLICT (email) DO UPDATE SET last_verified_at = CURRENT_TIMESTAMP
+           RETURNING customer_id, (xmax = 0) AS is_new`,
+      saveName ? [email, firstName] : [email]
     );
     const { customer_id: customerId, is_new: isNew } = customer.rows[0];
 
@@ -154,6 +207,7 @@ function toAccount(row, history) {
   const points = Number(row.points_balance);
   return {
     maskedEmail: maskEmail(row.email),
+    firstName: row.first_name ?? null,
     points,
     pointsPerDollar: POINTS_PER_DOLLAR,
     rewards: rewardOptions(points).map(({ points: cost, discount, enoughPoints }) => ({
@@ -171,6 +225,7 @@ function toAccount(row, history) {
 /**
  * @typedef {object} RewardsAccount
  * @property {string} maskedEmail
+ * @property {string|null} firstName Given at signup; null for older accounts.
  * @property {number} points
  * @property {number} pointsPerDollar
  * @property {{ points: number, discount: number, available: boolean }[]} rewards
@@ -185,20 +240,20 @@ function toAccount(row, history) {
  */
 /**
  * What an unverified (earn-only) customer may see: points, rewards and progress,
- * but no history or other account details.
+ * but no name, history or other account details.
  * @param {{ email: string, points_balance: number|string }} row
  * @returns {{ maskedEmail: string, points: number, pointsPerDollar: number,
  *   rewards: { points: number, discount: number, available: boolean }[],
  *   progress: import("./rewardsMath.js").RewardProgress, verified: false }}
  */
 function toEarnOnlyAccount(row) {
-  const { history, ...view } = toAccount(row, []);
+  const { history, firstName, ...view } = toAccount(row, []);
   return { ...view, verified: false };
 }
 
 export async function loadAccount(client, customerId) {
   const customer = await client.query(
-    "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1",
+    `SELECT email, points_balance, ${await firstNameSql(client)} FROM rewards_customer WHERE customer_id = $1`,
     [customerId]
   );
   if (!customer.rowCount) throw sessionEnded();
@@ -308,7 +363,8 @@ export async function beginRewardsCheckout(client, request) {
   if (!active) throw sessionEnded();
 
   const customer = await client.query(
-    "SELECT email, points_balance FROM rewards_customer WHERE customer_id = $1 FOR UPDATE",
+    `SELECT email, points_balance, ${await firstNameSql(client)}
+     FROM rewards_customer WHERE customer_id = $1 FOR UPDATE`,
     [customerId]
   );
   if (!customer.rowCount) throw sessionEnded();
@@ -320,6 +376,7 @@ export async function beginRewardsCheckout(client, request) {
     redeemPoints,
     balance: Number(customer.rows[0].points_balance),
     email: customer.rows[0].email,
+    firstName: customer.rows[0].first_name ?? null,
   };
 }
 
@@ -375,6 +432,8 @@ export async function finishRewardsCheckout(client, context, plan, orderIds, res
   const balance = balanceAfterRedeem + plan.pointsEarned;
   const rewards = {
     maskedEmail: maskEmail(context.email),
+    // Only a verified sign-in shows the member's name (an earn-only check-in has none).
+    firstName: context.sessionId != null ? (context.firstName ?? null) : null,
     pointsEarned: plan.pointsEarned,
     pointsRedeemed: plan.pointsRedeemed,
     discount: plan.discountCents / 100,

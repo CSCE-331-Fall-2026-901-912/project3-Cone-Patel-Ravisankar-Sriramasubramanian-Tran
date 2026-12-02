@@ -622,4 +622,72 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     assert.equal(kiosk.data.rewards, undefined);
     assert.equal((await cashierOrder(null, { as: null, items: [item(1)] })).status, 401, "cashier orders still need a login");
   });
+
+  // First names (server/sql/rewards_customer_name.sql) -----------------------
+  const { normalizeFirstName } = await import("../services/rewards.js");
+  const signUpWithName = async (email, firstName) => {
+    await passTime("2 hours");
+    assert.equal((await call("POST", "/rewards/verify/start", { body: { email } })).status, 200);
+    return call("POST", "/rewards/verify/check", { body: { email, code: inbox.get(email), firstName } });
+  };
+
+  await t.test("first names are tidied and checked", () => {
+    assert.equal(normalizeFirstName("  Mary   Jo "), "Mary Jo");
+    assert.equal(normalizeFirstName("Zoë"), "Zoë");
+    assert.equal(normalizeFirstName("O'Neil-Smith"), "O'Neil-Smith");
+    for (const bad of [undefined, null, 42, "", "   ", "a".repeat(31), "<b>", "Bob1", "-Ann"]) {
+      assert.equal(normalizeFirstName(bad), null, String(bad));
+    }
+  });
+
+  await t.test("before the name migration, joining with a name still works (no name saved)", async () => {
+    resetRewardsTablesCheck();
+    const r = await signUpWithName("early.bird@example.com", "Early");
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.account.firstName, null);
+  });
+
+  await t.test("name migration applies cleanly and can run twice", async () => {
+    const nameSql = readFileSync(new URL("../sql/rewards_customer_name.sql", import.meta.url), "utf8");
+    await pool.query(nameSql);
+    await pool.query(nameSql);
+    resetRewardsTablesCheck();
+    const names = await pool.query("SELECT first_name FROM rewards_customer WHERE first_name IS NOT NULL");
+    assert.equal(names.rowCount, 0, "existing members have no name");
+  });
+
+  await t.test("a new member's first name is saved and shown only after verifying", async () => {
+    const email = "sam.name@example.com";
+    assert.equal((await signUpWithName(email, "Sam!")).status, 400, "invalid names are refused");
+    const joined = await signUpWithName(email, "  Sam  ");
+    assert.equal(joined.status, 200, JSON.stringify(joined.data));
+    assert.equal(joined.data.isNew, true);
+    assert.equal(joined.data.account.firstName, "Sam");
+
+    // Verified kiosk checkout: the receipt gets the name.
+    const order = await call("POST", "/pos/orders", {
+      token: joined.data.token,
+      body: { source: "Kiosk", items: [item(1)], rewards: { requestKey: crypto.randomUUID(), redeemPoints: 0 } },
+    });
+    assert.equal(order.status, 201, JSON.stringify(order.data));
+    assert.equal(order.data.rewards.firstName, "Sam");
+
+    // Typing the email in (kiosk check-in or cashier lookup) never reveals the name.
+    const checkIn = await call("POST", "/rewards/identify", { body: { email } });
+    assert.equal(checkIn.status, 200);
+    assert.equal("firstName" in checkIn.data.account, false);
+    const lookup = await call("GET", `/rewards/lookup?email=${encodeURIComponent(email)}`, { as: "cashier" });
+    assert.equal("firstName" in lookup.data.account, false);
+    const earnOnly = await call("POST", "/pos/orders", {
+      body: { source: "Kiosk", items: [item(1)], rewards: { earnTicket: checkIn.data.earnTicket } },
+    });
+    assert.equal(earnOnly.status, 201, JSON.stringify(earnOnly.data));
+    assert.equal(earnOnly.data.rewards.firstName, null);
+    assert.equal(earnOnly.data.rewards.pointsEarned, 50);
+
+    // Signing in again with another name doesn't replace it; an unnamed member can add one.
+    assert.equal((await signUpWithName(email, "Samuel")).data.account.firstName, "Sam");
+    assert.equal((await signUpWithName("early.bird@example.com", "Early")).data.account.firstName, "Early");
+    assert.equal((await signIn("early.bird@example.com")).account.firstName, "Early", "no name sent keeps it");
+  });
 });

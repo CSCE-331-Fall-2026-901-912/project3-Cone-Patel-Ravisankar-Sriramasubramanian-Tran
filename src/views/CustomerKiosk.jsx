@@ -279,7 +279,6 @@ export default function CustomerKiosk() {
       "Verify your email to redeem points.",
       "No rewards account found for that email.",
       "First name",
-      "We'll show it on your receipts.",
       "Are you still there?",
       "For your privacy, we'll sign you out of rewards in",
       "seconds.",

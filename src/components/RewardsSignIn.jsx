@@ -305,7 +305,6 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
                 disabled={busy}
               />
             </label>
-            <p className="muted small">{t("We'll show it on your receipts.")}</p>
             {error && <p className="rewards-error" role="alert">{error}</p>}
             <div className="rewards-actions">
               <button type="button" className="btn btn-lg" onClick={changeEmail} disabled={busy}>

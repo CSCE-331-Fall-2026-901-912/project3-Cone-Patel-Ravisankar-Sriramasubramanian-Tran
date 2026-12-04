@@ -18,6 +18,8 @@ import { fetchRewardsAccount, fetchRewardsStatus, rewardChoices, rewardsEstimate
 import FeaturedDrinks from "../components/FeaturedDrinks.jsx";
 import { API_URL, fetchPopularDrinks } from "../data/api.js";
 import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
+import VoiceAssistanceControls from "../components/VoiceAssistanceControls.jsx";
+import { useVoiceAssistance } from "../hooks/useVoiceAssistance.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
 // (a warning shows first), so the next customer can't use their account.
@@ -92,6 +94,17 @@ export default function CustomerKiosk() {
     return translations[language]?.[text] || text;
   }
 
+  const voice = useVoiceAssistance({ language, t });
+  const voiceControls = (
+    <VoiceAssistanceControls
+      enabled={voice.enabled}
+      supported={voice.supported}
+      onToggle={voice.toggle}
+      onReadCurrentScreen={voice.readCurrentScreen}
+      t={t}
+    />
+  );
+
   // Fetch translations when the language (or menu) changes. Only phrases not
   // already translated are sent, in batches of 50 (the server's limit).
   useEffect(() => {
@@ -119,6 +132,27 @@ export default function CustomerKiosk() {
       "Answer 4 quick questions to discover your perfect boba match!",
       "Find Your Perfect Drink",
       "Language:",
+      "Accessibility controls",
+      "Voice Assistance",
+      "Read Current Screen",
+      "Voice assistance is unavailable in this browser.",
+      "Voice assistance is on.",
+      "Use Tab and Shift+Tab to move between controls.",
+      "Press Enter or Space to activate a control.",
+      "Press Alt+Shift+R or choose Read Current Screen to hear the current screen.",
+      "Dialog opened",
+      "Dialog closed",
+      "Customize",
+      "selected",
+      "unselected",
+      "Press Enter to customize.",
+      "Available options",
+      "added to your order.",
+      "removed from your order.",
+      "Quantity updated to",
+      "Order summary.",
+      "Your order total is",
+      "Order placed.",
       "Search drinks",
       "Search for Taro, Mango, Milk Tea...",
       "Clear",
@@ -648,6 +682,7 @@ export default function CustomerKiosk() {
 
   // Back to a fresh kiosk home screen.
   function resetKiosk() {
+    if (voice.enabled) voice.toggle();
     clearRewards();
     setIdleCountdown(null);
     setCart([]);
@@ -711,9 +746,9 @@ export default function CustomerKiosk() {
     return drink.category === activeTab;
   });
 
-
   function addToCart(item) {
-    setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
+    setCart((current) => [...current, { ...item, cartId: crypto.randomUUID() }]);
+    voice.announceAfterRender(`${item.quantity} × ${t(item.name)} ${t("added to your order.")}`);
     setCustomizing(null);
     setQuizCustomization(null);
   }
@@ -748,10 +783,28 @@ export default function CustomerKiosk() {
   function changeQuantity(cartId, quantity) {
     if (quantity < 1) return;
     setCart(cart.map((i) => (i.cartId === cartId ? { ...i, quantity } : i)));
+    voice.announce(`${t("Quantity updated to")} ${quantity}.`);
   }
 
   function removeFromCart(cartId) {
+    const removed = cart.find((item) => item.cartId === cartId);
     setCart(cart.filter((i) => i.cartId !== cartId));
+    if (removed) voice.announce(`${t(removed.name)} ${t("removed from your order.")}`);
+  }
+
+  function reviewOrder() {
+    const summary = cart.map((item) => (
+      `${item.quantity} × ${t(item.name)}, ${itemSummary(item, t)}, ${money(itemPrice(item))}`
+    ));
+    const reviewedTotal = rewardsSession
+      ? rewardsEstimate(cart, redeemPoints).total
+      : orderTotals(cart).total;
+    setReviewing(true);
+    voice.announceAfterRender([
+      t("Order summary."),
+      ...summary,
+      `${t("Your order total is")} ${money(reviewedTotal)}.`,
+    ].join(" "));
   }
 
   async function checkout() {
@@ -779,6 +832,7 @@ export default function CustomerKiosk() {
       // or an older account with no name.
       const customerName = result.rewards ? (result.rewards.firstName ?? result.rewards.maskedEmail) : "Guest";
       setConfirmation({ ...result, items: cart, payment: "Card", customerName, placedAt: Date.now() });
+      voice.announceAfterRender(`${t("Order placed.")} ${t("Your order number is")} ${result.number}.`);
       setShowReceipt(true);
       setCart([]);
       setReviewing(false);
@@ -787,9 +841,13 @@ export default function CustomerKiosk() {
     } catch (error) {
       if (rewards && error.status === 401) {
         clearRewards({ endOnServer: false });
-        setSubmitError(t("Your rewards sign-in ended. Sign in again or place the order as a guest."));
+        const message = t("Your rewards sign-in ended. Sign in again or place the order as a guest.");
+        setSubmitError(message);
+        voice.announce(message);
       } else {
-        setSubmitError(`Order not submitted: ${t(error.message)}`);
+        const message = `Order not submitted: ${t(error.message)}`;
+        setSubmitError(message);
+        voice.announce(message);
         if (rewards?.token && error.status === 400) {
           // Points may have changed; show the current balance.
           fetchRewardsAccount(rewards.token)
@@ -849,6 +907,7 @@ export default function CustomerKiosk() {
   if (designerOpen && rewardsSession && cupDesignInfo?.unlocked) {
     return (
       <>
+        {voiceControls}
         <CupDesigner
           token={rewardsSession.token}
           initialDesign={cupDesignInfo.design}
@@ -865,6 +924,7 @@ export default function CustomerKiosk() {
   if (reviewing) {
     return (
       <>
+        {voiceControls}
         <OrderReview
           cart={cart}
           onChangeQuantity={changeQuantity}
@@ -894,6 +954,7 @@ export default function CustomerKiosk() {
   if (quizOpen) {
     return (
       <>
+        {voiceControls}
         <PreferenceQuiz
           menu={menu}
           imageForDrink={(drink) =>
@@ -910,58 +971,62 @@ export default function CustomerKiosk() {
 
   if (confirmation) {
     return (
-      <main className="kiosk kiosk-confirm">
-        <div className="kiosk-confetti" aria-hidden="true">
-          {Array.from({ length: 36 }, (_, index) => (
-            <span
-              key={index}
-              style={{
-                "--confetti-left": `${(index * 37) % 100}%`,
-                "--confetti-delay": `${(index % 8) * 0.08}s`,
-              }}
-            />
-          ))}
-        </div>
-        <h1>{t("Thank you!")}</h1>
-        <p>{t("Your order number is")}</p>
-        <p className="order-number" aria-live="polite">
-          #{confirmation.number}
-        </p>
-        <p>{t("We'll call your number when your drinks are ready.")}</p>
-        {confirmation.rewards && (
-          <section className="rewards-summary" aria-label={t("Your rewards")}>
-            <BobaCupProgress points={confirmation.rewards.balance} progress={confirmation.rewards.progress} size={72} t={t} />
-            <ul>
-              <li>{t("Points earned")}: <strong>+{confirmation.rewards.pointsEarned}</strong></li>
-              {confirmation.rewards.pointsRedeemed > 0 && (
-                <li>
-                  {t("Points redeemed")}: <strong>−{confirmation.rewards.pointsRedeemed}</strong> (−{money(confirmation.rewards.discount)})
-                </li>
-              )}
-              <li>{t("New balance")}: <strong>{confirmation.rewards.balance} {t("points")}</strong></li>
-            </ul>
-          </section>
-        )}
-        {confirmation.cupDesign && (
-          <section className="rewards-summary" aria-label={t("Your custom cup")}>
-            <CupArt design={confirmation.cupDesign} width={72} label={describeDesign(confirmation.cupDesign, t)} />
-            <p>{t("Your drinks will come in your custom cup!")}</p>
-          </section>
-        )}
-        <button
-          className="btn btn-primary btn-lg"
-          onClick={resetKiosk}
-        >
-          {t("Start a new order")}
-        </button>
-        {showReceipt && <Receipt order={confirmation} onClose={() => setShowReceipt(false)} />}
-        {rewardsOverlays}
-      </main>
+      <>
+        {voiceControls}
+        <main className="kiosk kiosk-confirm">
+          <div className="kiosk-confetti" aria-hidden="true">
+            {Array.from({ length: 36 }, (_, index) => (
+              <span
+                key={index}
+                style={{
+                  "--confetti-left": `${(index * 37) % 100}%`,
+                  "--confetti-delay": `${(index % 8) * 0.08}s`,
+                }}
+              />
+            ))}
+          </div>
+          <h1>{t("Thank you!")}</h1>
+          <p>{t("Your order number is")}</p>
+          <p className="order-number" aria-live="polite">
+            #{confirmation.number}
+          </p>
+          <p>{t("We'll call your number when your drinks are ready.")}</p>
+          {confirmation.rewards && (
+            <section className="rewards-summary" aria-label={t("Your rewards")}>
+              <BobaCupProgress points={confirmation.rewards.balance} progress={confirmation.rewards.progress} size={72} t={t} />
+              <ul>
+                <li>{t("Points earned")}: <strong>+{confirmation.rewards.pointsEarned}</strong></li>
+                {confirmation.rewards.pointsRedeemed > 0 && (
+                  <li>
+                    {t("Points redeemed")}: <strong>−{confirmation.rewards.pointsRedeemed}</strong> (−{money(confirmation.rewards.discount)})
+                  </li>
+                )}
+                <li>{t("New balance")}: <strong>{confirmation.rewards.balance} {t("points")}</strong></li>
+              </ul>
+            </section>
+          )}
+          {confirmation.cupDesign && (
+            <section className="rewards-summary" aria-label={t("Your custom cup")}>
+              <CupArt design={confirmation.cupDesign} width={72} label={describeDesign(confirmation.cupDesign, t)} />
+              <p>{t("Your drinks will come in your custom cup!")}</p>
+            </section>
+          )}
+          <button
+            className="btn btn-primary btn-lg"
+            onClick={resetKiosk}
+          >
+            {t("Start a new order")}
+          </button>
+          {showReceipt && <Receipt order={confirmation} onClose={() => setShowReceipt(false)} />}
+          {rewardsOverlays}
+        </main>
+      </>
     );
   }
 
   return (
     <div className="kiosk">
+      {voiceControls}
       <header className="kiosk-header">
         <h1>{SHOP_NAME}</h1>
         <p>{t("Tap a drink to customize it")}</p>
@@ -1179,21 +1244,22 @@ export default function CustomerKiosk() {
             <span>{t("Total")}</span>
             <span>{money(total)}</span>
           </div>
-          <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={() => setReviewing(true)}>
+          <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={reviewOrder}>
             {t("Review Order")}
           </button>
         </aside>
       </div>
 
       {customizing && (
-          <CustomizeDialog
-            drink={customizing}
-            onAdd={addToCart}
-            onCancel={cancelCustomization}
-            initialSugar={quizCustomization?.initialSugar}
-            initialToppings={quizCustomization?.initialToppings}
-            t={t}
-          />
+        <CustomizeDialog
+          drink={customizing}
+          onAdd={addToCart}
+          onCancel={cancelCustomization}
+          onVoiceAnnounce={voice.announce}
+          initialSugar={quizCustomization?.initialSugar}
+          initialToppings={quizCustomization?.initialToppings}
+          t={t}
+        />
       )}
       {rewardsOverlays}
     </div>

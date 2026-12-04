@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS } from "../data/menu.js";
 import { itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
@@ -14,6 +14,7 @@ import { money } from "../data/store.js";
  * @param {(text: string) => string} [props.t] Kiosk translator.
  * @param {string} [props.initialSugar] Preselected sugar level (from the quiz).
  * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
+ * @param {(message: string) => void} [props.onVoiceAnnounce] Kiosk voice feedback.
  */
 export default function CustomizeDialog({
   drink,
@@ -23,6 +24,7 @@ export default function CustomizeDialog({
   t = (text) => text,
   initialSugar = "100%",
   initialToppings = [],
+  onVoiceAnnounce = () => {},
 }) {
   const [size, setSize] = useState(SIZES[0]);
   const [sugar, setSugar] = useState(initialSugar);
@@ -31,17 +33,73 @@ export default function CustomizeDialog({
     TOPPINGS.filter((topping) => initialToppings.includes(topping.name))
   );
   const [quantity, setQuantity] = useState(1);
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+
+    function getFocusableElements() {
+      return [...dialog.querySelectorAll(
+        'a[href], area[href], button, input:not([type="hidden"]), select, textarea, [tabindex]'
+      )].filter((element) =>
+        !element.matches(":disabled")
+        && element.tabIndex >= 0
+        && element.getClientRects().length > 0
+        && !element.closest('[aria-hidden="true"]')
+      );
+    }
+
+    function keepFocusInDialog(event) {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      const focusableElements = getFocusableElements();
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+
+      if (!first) {
+        event.preventDefault();
+        dialog.focus();
+      } else if (event.shiftKey && (activeElement === first || !dialog.contains(activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || !dialog.contains(activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", keepFocusInDialog, true);
+    getFocusableElements()[0]?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", keepFocusInDialog, true);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
 
   const iceLevels = iceLevelsForCategory(drink.category);
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
 
-  function toggleTopping(t) {
-    setToppings(toppings.some((x) => x.name === t.name) ? toppings.filter((x) => x.name !== t.name) : [...toppings, t]);
+  function toggleTopping(topping) {
+    const selected = !toppings.some((x) => x.name === topping.name);
+    setToppings(selected ? [...toppings, topping] : toppings.filter((x) => x.name !== topping.name));
+  }
+
+  function updateQuantity(nextQuantity) {
+    if (nextQuantity === quantity) return;
+    setQuantity(nextQuantity);
+    onVoiceAnnounce(`${t("Quantity updated to")} ${nextQuantity}.`);
   }
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="customize-title">
-      <div className={`dialog ${compact ? "dialog-compact" : ""}`}>
+      <div ref={dialogRef} className={`dialog ${compact ? "dialog-compact" : ""}`}>
         <h2 id="customize-title">{t(drink.name)}</h2>
 
         <OptionGroup label={t("Size")}>
@@ -83,13 +141,13 @@ export default function CustomizeDialog({
 
         <div className="qty-row">
           <span className="option-label">{t("Quantity")}</span>
-          <button className="btn qty-btn" aria-label={t("Decrease quantity")} onClick={() => setQuantity(Math.max(1, quantity - 1))}>
+          <button className="btn qty-btn" aria-label={t("Decrease quantity")} onClick={() => updateQuantity(Math.max(1, quantity - 1))}>
             −
           </button>
           <span className="qty" aria-live="polite">
             {quantity}
           </span>
-          <button className="btn qty-btn" aria-label={t("Increase quantity")} onClick={() => setQuantity(quantity + 1)}>
+          <button className="btn qty-btn" aria-label={t("Increase quantity")} onClick={() => updateQuantity(quantity + 1)}>
             +
           </button>
         </div>

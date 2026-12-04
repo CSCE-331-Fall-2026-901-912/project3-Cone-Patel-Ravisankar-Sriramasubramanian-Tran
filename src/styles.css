@@ -2175,6 +2175,52 @@ h1, h2, .hub-card-title {
   position: relative;
 }
 
+.voice-assistance-controls {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+  border: 1px solid #d9b7a9;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #4b2b2026;
+}
+
+.voice-assistance-controls .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.voice-assistance-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.voice-assistance-toggle[aria-pressed="true"] {
+  border-color: #98634b;
+  background: #f5e9df;
+}
+
+.voice-assistance-unavailable {
+  max-width: 22ch;
+  font-size: 12px;
+}
+
 .kiosk-language {
   position: absolute;
   top: 20px;
@@ -2230,6 +2276,19 @@ h1, h2, .hub-card-title {
     position: static;
     justify-content: center;
     margin-top: 12px;
+  }
+
+  .voice-assistance-controls {
+    top: 8px;
+    left: 8px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .voice-assistance-controls .btn {
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: 12px;
   }
 }
 

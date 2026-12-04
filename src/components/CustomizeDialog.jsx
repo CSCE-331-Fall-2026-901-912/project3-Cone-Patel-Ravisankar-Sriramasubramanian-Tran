@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SIZES, SUGAR_LEVELS, ICE_LEVELS, TOPPINGS } from "../data/menu.js";
+import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS } from "../data/menu.js";
 import { itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 
@@ -32,6 +32,7 @@ export default function CustomizeDialog({
   );
   const [quantity, setQuantity] = useState(1);
 
+  const iceLevels = iceLevelsForCategory(drink.category);
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
 
   function toggleTopping(t) {
@@ -61,7 +62,7 @@ export default function CustomizeDialog({
         </OptionGroup>
 
         <OptionGroup label={t("Ice")}>
-          {ICE_LEVELS.map((i) => (
+          {iceLevels.map((i) => (
             <Choice key={i} selected={ice === i} onClick={() => setIce(i)}>
               {t(i)}
             </Choice>

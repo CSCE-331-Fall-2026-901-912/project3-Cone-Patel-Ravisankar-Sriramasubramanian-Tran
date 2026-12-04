@@ -21,3 +21,9 @@ export function sortCategories(categories) {
 
 export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
 export const ICE_LEVELS = ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
+
+export function iceLevelsForCategory(category) {
+  return category === "Ice Blended"
+    ? ICE_LEVELS.filter((level) => level !== "Hot")
+    : ICE_LEVELS;
+}

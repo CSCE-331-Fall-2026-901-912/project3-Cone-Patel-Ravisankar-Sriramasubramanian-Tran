@@ -967,8 +967,13 @@ export default function CustomerKiosk() {
         <p>{t("Tap a drink to customize it")}</p>
 
         <div className="kiosk-language">
-          <label htmlFor="kiosk-language-select">
-            {t("Language:")}
+          <label className="kiosk-language-label" htmlFor="kiosk-language-select">
+            <svg className="kiosk-language-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3 12h18M5.2 7.5h13.6M5.2 16.5h13.6" />
+            </svg>
+            <span className="kiosk-language-label-text">{t("Language:")}</span>
           </label>
 
           <select

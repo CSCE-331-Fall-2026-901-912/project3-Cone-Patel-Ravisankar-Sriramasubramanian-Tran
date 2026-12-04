@@ -1,5 +1,5 @@
 /**
- * Persistent Customer Kiosk controls for opt-in speech and screen reading.
+ * Persistent Customer Kiosk controls for voice assistance and screen reading.
  */
 export default function VoiceAssistanceControls({
   enabled,

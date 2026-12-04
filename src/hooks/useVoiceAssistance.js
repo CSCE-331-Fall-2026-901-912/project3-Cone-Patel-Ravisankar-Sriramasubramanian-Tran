@@ -261,6 +261,8 @@ export function useVoiceAssistance({ language, t }) {
   const delayedAnnouncementRef = useRef(null);
   const lastDialogRef = useRef(null);
   const tabNavigationRef = useRef(false);
+  const autoStartDismissedRef = useRef(false);
+  const activationMessageRef = useRef("");
 
   enabledRef.current = enabled;
   languageRef.current = language;
@@ -295,6 +297,16 @@ export function useVoiceAssistance({ language, t }) {
     }, 0);
   }, [announce, supported]);
 
+  const onboardingMessage = useCallback(() => {
+    const translate = translateRef.current;
+    return [
+      translate("Voice assistance is on."),
+      translate("Use Tab and Shift+Tab to move between controls."),
+      translate("Press Enter or Space to activate a control."),
+      translate("Press Alt+Shift+R or choose Read Current Screen to hear the current screen."),
+    ].join(" ");
+  }, []);
+
   const readCurrentScreen = useCallback(() => {
     if (!supported) return;
     const dialog = dialogSnapshot();
@@ -308,21 +320,18 @@ export function useVoiceAssistance({ language, t }) {
 
     if (enabledRef.current) {
       enabledRef.current = false;
+      autoStartDismissedRef.current = true;
+      activationMessageRef.current = "";
       setEnabled(false);
       controllerRef.current?.cancel();
       return;
     }
 
     enabledRef.current = true;
+    autoStartDismissedRef.current = false;
     setEnabled(true);
-    const translate = translateRef.current;
-    speak([
-      translate("Voice assistance is on."),
-      translate("Use Tab and Shift+Tab to move between controls."),
-      translate("Press Enter or Space to activate a control."),
-      translate("Press Alt+Shift+R or choose Read Current Screen to hear the current screen."),
-    ].join(" "), true);
-  }, [speak, supported]);
+    speak(onboardingMessage(), true);
+  }, [onboardingMessage, speak, supported]);
 
   useEffect(() => {
     if (!supported) return undefined;
@@ -341,13 +350,22 @@ export function useVoiceAssistance({ language, t }) {
         return;
       }
 
-      if (
-        event.key !== "Tab"
-        || event.altKey
-        || event.ctrlKey
-        || event.metaKey
-        || !enabledRef.current
-      ) return;
+      const plainTab = event.key === "Tab"
+        && !event.altKey
+        && !event.ctrlKey
+        && !event.metaKey;
+      const autoEnable = plainTab
+        && event.shiftKey
+        && !enabledRef.current
+        && !autoStartDismissedRef.current;
+
+      if (autoEnable) {
+        enabledRef.current = true;
+        activationMessageRef.current = onboardingMessage();
+        setEnabled(true);
+      }
+
+      if (!plainTab || !enabledRef.current) return;
 
       tabNavigationRef.current = true;
       const controller = getController();
@@ -361,7 +379,10 @@ export function useVoiceAssistance({ language, t }) {
         tabNavigationRef.current = false;
         if (!enabledRef.current) return;
         const text = focusedElementText(document.activeElement, translateRef.current);
-        if (text) speak(text);
+        const activationMessage = activationMessageRef.current;
+        activationMessageRef.current = "";
+        const announcement = [activationMessage, text].filter(Boolean).join(" ");
+        if (announcement) speak(announcement, Boolean(activationMessage));
       });
     };
 
@@ -414,7 +435,7 @@ export function useVoiceAssistance({ language, t }) {
         animationFrameRef.current = null;
       }
     };
-  }, [getController, readCurrentScreen, speak, supported]);
+  }, [getController, onboardingMessage, readCurrentScreen, speak, supported]);
 
   useEffect(() => {
     if (!supported || !enabled) {

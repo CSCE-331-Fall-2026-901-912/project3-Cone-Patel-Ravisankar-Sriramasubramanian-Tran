@@ -1,35 +1,126 @@
 /* Drink photos in the Manager Dashboard menu table and add form (SCRUM-112). */
 
+/* Menu table: the thumbnail is the button that opens the file picker. A custom
+   (uploaded) photo has a "Custom" tag and a round remove button in its corner. */
 .menu-photo {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-width: 13rem;
+  position: relative;
+  width: 64px;
+  height: 64px;
 }
 
-.menu-photo-thumb {
-  flex: none;
+.menu-photo-button {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 100%;
+  height: 100%;
+  padding: 0;
   overflow: hidden;
-  font-size: 1.6rem;
+  color: var(--primary);
   background: var(--bg);
   border: 2px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
+  cursor: pointer;
 }
 
-.menu-photo-thumb img {
+.menu-photo-empty .menu-photo-button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-style: dashed;
+}
+
+.menu-photo-button img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.menu-photo-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.menu-photo-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* "Change" / "Add photo", shown on hover, keyboard focus and while saving. */
+.menu-photo-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(58, 35, 28, 0.72);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.menu-photo-empty .menu-photo-overlay {
+  position: static;
+  color: inherit;
+  background: none;
+  opacity: 1;
+}
+
+.menu-photo-button:hover .menu-photo-overlay,
+.menu-photo-button:focus-visible .menu-photo-overlay,
+.menu-photo[aria-busy="true"] .menu-photo-overlay {
+  opacity: 1;
+}
+
+.menu-photo-button:hover,
+.menu-photo-button:focus-visible {
+  border-color: var(--primary);
+}
+
+.menu-photo-empty .menu-photo-button:hover {
+  background: var(--surface);
+}
+
+.menu-photo-tag {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.menu-photo-remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 0.7rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.menu-photo-remove:hover,
+.menu-photo-remove:focus-visible {
+  color: #fff;
+  background: var(--late);
+  border-color: var(--late);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-photo-overlay { transition: none; }
 }
 
 /* Add-drink form: one tile, the same height and border as the other fields, that

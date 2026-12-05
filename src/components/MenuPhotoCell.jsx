@@ -16,7 +16,8 @@ export default function MenuPhotoCell({ drink, onChange, onMessage }) {
   const [busy, setBusy] = useState(false);
   const url = drinkImageUrl(drink);
   const uploaded = Boolean(drink.imageVersion);
-  const source = uploaded ? "Uploaded photo" : builtInDrinkImage(drink.name) ? "Built-in photo" : "No photo yet";
+  const source = uploaded ? "Custom photo" : url ? "Default photo" : "No photo";
+  const action = url ? "Change" : "Add";
 
   async function pick(event) {
     const file = event.target.files?.[0];
@@ -42,7 +43,7 @@ export default function MenuPhotoCell({ drink, onChange, onMessage }) {
       onMessage(
         "success",
         builtInDrinkImage(drink.name)
-          ? `Removed the uploaded photo. The kiosk shows the built-in photo for ${drink.name} again.`
+          ? `Removed the custom photo. The kiosk shows the default photo for ${drink.name} again.`
           : `Removed the photo. The kiosk shows a placeholder for ${drink.name}.`
       );
     } catch (error) {
@@ -53,30 +54,38 @@ export default function MenuPhotoCell({ drink, onChange, onMessage }) {
   }
 
   return (
-    <div className="menu-photo">
-      <span className="menu-photo-thumb" title={source}>
-        {url ? <img src={url} alt={`${drink.name} (${source.toLowerCase()})`} loading="lazy" /> : <span aria-hidden="true">🧋</span>}
-      </span>
-      <span className="menu-photo-actions">
-        <span className="muted small">{busy ? "Saving…" : source}</span>
-        <span className="row-actions">
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => inputRef.current?.click()}
-            disabled={busy}
-            aria-label={`${uploaded ? "Change" : "Upload"} photo for ${drink.name}`}
-          >
-            {uploaded ? "Change" : "Upload"}
-          </button>
-          {uploaded && (
-            <button type="button" className="btn btn-small" onClick={remove} disabled={busy} aria-label={`Remove uploaded photo for ${drink.name}`}>
-              Remove
-            </button>
-          )}
-        </span>
-        <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
-      </span>
+    <div className={`menu-photo${url ? "" : " menu-photo-empty"}`} aria-busy={busy}>
+      <button
+        type="button"
+        className="menu-photo-button"
+        onClick={() => inputRef.current?.click()}
+        disabled={busy}
+        title={`${source}. Click to ${uploaded || url ? "change" : "add"} it.`}
+        aria-label={`${source} for ${drink.name}. ${uploaded || url ? "Change" : "Add"} photo`}
+      >
+        {url ? (
+          <img src={url} alt="" loading="lazy" />
+        ) : (
+          <svg className="menu-photo-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        )}
+        <span className="menu-photo-overlay" aria-hidden="true">{busy ? "Saving…" : action}</span>
+        {uploaded && !busy && <span className="menu-photo-tag" aria-hidden="true">Custom</span>}
+      </button>
+      {uploaded && (
+        <button
+          type="button"
+          className="menu-photo-remove"
+          onClick={remove}
+          disabled={busy}
+          title="Remove custom photo"
+          aria-label={`Remove custom photo for ${drink.name}`}
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
+      )}
+      <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
     </div>
   );
 }

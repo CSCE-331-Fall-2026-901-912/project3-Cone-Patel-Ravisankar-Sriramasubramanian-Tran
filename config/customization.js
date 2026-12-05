@@ -8,12 +8,14 @@ export const SIZES = [
   { label: "Large", extra: 0.75 },
 ];
 
+// coldOnly toppings can't go in a hot drink (ice level "Hot").
 export const TOPPINGS = [
   { name: "Boba", price: 0.75 },
-  { name: "Lychee Jelly", price: 0.75 },
-  { name: "Pudding", price: 0.75 },
-  { name: "Cheese Foam", price: 1.0 },
+  { name: "Lychee Jelly", price: 0.75, coldOnly: true },
+  { name: "Pudding", price: 0.75, coldOnly: true },
+  { name: "Cheese Foam", price: 1.0, coldOnly: true },
   { name: "Red Bean", price: 0.75 },
+  { name: "Whipped Cream", price: 0.25 },
 ];
 
 // Most portions of one topping in a drink. An order lists a topping once per

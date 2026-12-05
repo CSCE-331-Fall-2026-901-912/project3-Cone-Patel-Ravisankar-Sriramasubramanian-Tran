@@ -36,6 +36,8 @@ export default function CustomizeDialog({
   const [toppingCounts, setToppingCounts] = useState(() =>
     Object.fromEntries(initialToppings.map((name) => [name, 1]))
   );
+  // Toppings taken out when Hot was chosen, shown in a note until the ice changes.
+  const [removedForHot, setRemovedForHot] = useState([]);
   const [quantity, setQuantity] = useState(1);
   const dialogRef = useRef(null);
 
@@ -43,8 +45,10 @@ export default function CustomizeDialog({
   useEscapeKey(onCancel);
 
   const iceLevels = iceLevelsForCategory(drink.category);
+  const hot = ice === "Hot";
   // One entry per portion, in menu order (a double Boba is listed twice).
-  const toppings = TOPPINGS.flatMap((topping) =>
+  // Cold-only toppings are left out of a hot drink.
+  const toppings = TOPPINGS.filter((topping) => !(hot && topping.coldOnly)).flatMap((topping) =>
     Array.from({ length: toppingCounts[topping.name] ?? 0 }, () => topping)
   );
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
@@ -52,6 +56,20 @@ export default function CustomizeDialog({
   function setToppingCount(topping, count) {
     setToppingCounts((counts) => ({ ...counts, [topping.name]: count }));
     if (count > 0) onVoiceAnnounce(`${t(topping.name)}: ${count}.`);
+  }
+
+  function chooseIce(level) {
+    if (level === ice) return;
+    setIce(level);
+    setRemovedForHot([]);
+    if (level !== "Hot") return;
+    // Hot drink: take out cold-only toppings and say which ones.
+    const removed = TOPPINGS.filter((topping) => topping.coldOnly && toppingCounts[topping.name]);
+    if (!removed.length) return;
+    setToppingCounts((counts) => ({ ...counts, ...Object.fromEntries(removed.map((topping) => [topping.name, 0])) }));
+    const names = removed.map((topping) => t(topping.name));
+    setRemovedForHot(names);
+    onVoiceAnnounce(`${t("Removed")} ${names.join(", ")}: ${t("Cold drinks only")}.`);
   }
 
   function updateQuantity(nextQuantity) {
@@ -84,7 +102,7 @@ export default function CustomizeDialog({
 
         <OptionGroup label={t("Ice")}>
           {iceLevels.map((i) => (
-            <Choice key={i} selected={ice === i} onClick={() => setIce(i)}>
+            <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
               {t(i)}
             </Choice>
           ))}
@@ -92,12 +110,13 @@ export default function CustomizeDialog({
 
         <OptionGroup label={t("Toppings (choose any)")}>
           {TOPPINGS.map((topping) => {
-            const count = toppingCounts[topping.name] ?? 0;
+            const unavailable = hot && topping.coldOnly;
+            const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
             const name = t(topping.name);
             return (
               <span key={topping.name} className={`topping-choice ${count ? "topping-choice-selected" : ""}`}>
-                <Choice selected={count > 0} onClick={() => setToppingCount(topping, count ? 0 : 1)}>
-                  {name} (+{money(topping.price)})
+                <Choice selected={count > 0} disabled={unavailable} onClick={() => setToppingCount(topping, count ? 0 : 1)}>
+                  {name} {unavailable ? <span className="choice-note">· {t("Cold drinks only")}</span> : `(+${money(topping.price)})`}
                 </Choice>
                 {count > 0 && (
                   <span className="topping-stepper">
@@ -127,6 +146,9 @@ export default function CustomizeDialog({
               </span>
             );
           })}
+          <p className="topping-note" role="status">
+            {removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
+          </p>
         </OptionGroup>
 
         <div className="qty-row">
@@ -164,9 +186,9 @@ function OptionGroup({ label, children }) {
   );
 }
 
-function Choice({ selected, onClick, children }) {
+function Choice({ selected, disabled = false, onClick, children }) {
   return (
-    <button type="button" className={`choice ${selected ? "choice-selected" : ""}`} aria-pressed={selected} onClick={onClick}>
+    <button type="button" className={`choice ${selected ? "choice-selected" : ""}`} aria-pressed={selected} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   );

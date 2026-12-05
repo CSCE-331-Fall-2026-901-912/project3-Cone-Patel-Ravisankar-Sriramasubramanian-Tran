@@ -131,6 +131,10 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .choice { min-height: 44px; padding: 0.5rem 1rem; border: 2px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
 .choice-selected { background: var(--accent); border-color: var(--primary); font-weight: 700; }
+.choice:disabled { opacity: 1; color: var(--muted); background: var(--bg); border-style: dashed; cursor: not-allowed; } /* readable: says why it is off */
+.choice-note { font-size: 0.85em; font-weight: 600; }
+.topping-note { flex-basis: 100%; margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--late); }
+.topping-note:empty { display: none; }
 /* A chosen topping: the topping button plus − count + for extra portions, in one pill. */
 .topping-choice { display: inline-flex; align-items: center; border-radius: 10px; }
 .topping-choice-selected { background: var(--accent); border: 2px solid var(--primary); }

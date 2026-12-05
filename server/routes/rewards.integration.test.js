@@ -786,5 +786,14 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     const four = Array.from({ length: 4 }, () => ({ name: "Boba", price: 0.75 }));
     assert.equal((await order([item(1, { toppings: four })])).status, 400, "at most 3 of one topping");
     assert.equal((await order([item(1, { size: { label: "Regular", extra: 0 } })])).status, 400, "old size name is no longer offered");
+
+    const pudding = [{ name: "Pudding", price: 0.75 }];
+    assert.equal((await order([item(1, { ice: "Hot", toppings: pudding })])).status, 400, "no cold-only toppings in a hot drink");
+    assert.equal((await order([item(1, { ice: "Hot", toppings: boba })])).status, 201, "boba is fine hot");
+    assert.equal((await order([item(1, { ice: "Hot", toppings: [{ name: "Cheese Foam", price: 1 }] })])).status, 400);
+    const whipped = await order([item(1, { ice: "Hot", toppings: [{ name: "Whipped Cream", price: 0 }] })]);
+    assert.equal(whipped.status, 201, "whipped cream is fine hot");
+    assert.equal(whipped.data.subtotal, 5.25);
+    assert.equal((await order([item(1, { ice: "Less Ice", toppings: pudding })])).status, 201);
   });
 });

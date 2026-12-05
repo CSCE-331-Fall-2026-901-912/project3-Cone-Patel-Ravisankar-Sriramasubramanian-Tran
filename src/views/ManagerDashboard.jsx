@@ -952,7 +952,7 @@ function MenuTab() {
 
   return (
     <>
-      <form className="inline-form" onSubmit={add} aria-label="Add menu item">
+      <form className="inline-form menu-add-form" onSubmit={add} aria-label="Add menu item">
         <h2>Add a drink</h2>
         <label>
           Name
@@ -981,8 +981,6 @@ function MenuTab() {
             required
           />
         </label>
-        {/* Second row: photo, availability, Add. */}
-        <span className="form-row-break" aria-hidden="true" />
         <div className="menu-form-photo">
           <span className="menu-form-photo-label" id="new-drink-photo-label">Photo (optional)</span>
           <div className="menu-form-photo-row">
@@ -1008,19 +1006,16 @@ function MenuTab() {
               <span className="menu-photo-picker-text">{newPhoto ? newPhoto.name : "Choose photo"}</span>
             </label>
             {newPhoto && (
-              <button type="button" className="btn-link menu-photo-picker-clear" onClick={clearNewPhoto} aria-label="Remove chosen photo">
-                Remove
+              <button type="button" className="menu-photo-picker-clear" onClick={clearNewPhoto} aria-label="Remove chosen photo" title="Remove photo">
+                <span aria-hidden="true">✕</span>
               </button>
             )}
           </div>
         </div>
-        <div className="menu-form-available">
-          <span className="menu-form-photo-label">Availability</span>
-          <label className="toggle switch menu-form-switch">
-            <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
-            Available now
-          </label>
-        </div>
+        <label className="toggle menu-form-check">
+          <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
+          Available now
+        </label>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>

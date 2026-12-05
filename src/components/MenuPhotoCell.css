@@ -121,4 +121,19 @@
   white-space: nowrap;
 }
 
-.menu-photo-picker-clear { flex: none; font-weight: 600; }
+.menu-photo-picker-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.menu-photo-picker-clear:hover { border-color: var(--primary); }

@@ -1,5 +1,5 @@
 import { itemSummary } from "./CustomizeDialog.jsx";
-import { itemPrice, TAX_RATE } from "../data/orders.js";
+import { groupToppings, itemPrice, TAX_RATE } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { useRef } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
@@ -42,9 +42,9 @@ export default function Receipt({ order, onClose }) {
                   <span>{item.size.label} size (each)</span><span>+{money(item.size.extra)}</span>
                 </div>
               )}
-              {item.toppings.map((t) => (
+              {groupToppings(item.toppings).map((t) => (
                 <div key={t.name} className="receipt-row muted small">
-                  <span>{t.name} (each)</span><span>+{money(t.price)}</span>
+                  <span>{t.name}{t.count > 1 ? ` ×${t.count}` : ""} (each)</span><span>+{money(t.price * t.count)}</span>
                 </div>
               ))}
               <div className="muted small">{itemSummary(item)}</div>

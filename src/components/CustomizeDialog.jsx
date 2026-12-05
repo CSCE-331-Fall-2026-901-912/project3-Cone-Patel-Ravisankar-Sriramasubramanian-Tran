@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS } from "../data/menu.js";
-import { itemPrice } from "../data/orders.js";
+import { MAX_TOPPING_PORTIONS } from "../../config/customization.js";
+import { groupToppings, itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 
 /**
@@ -31,8 +32,9 @@ export default function CustomizeDialog({
   const [size, setSize] = useState(SIZES[0]);
   const [sugar, setSugar] = useState(initialSugar);
   const [ice, setIce] = useState("Regular Ice");
-  const [toppings, setToppings] = useState(() =>
-    TOPPINGS.filter((topping) => initialToppings.includes(topping.name))
+  // Portions of each topping by name (0 or missing = not chosen).
+  const [toppingCounts, setToppingCounts] = useState(() =>
+    Object.fromEntries(initialToppings.map((name) => [name, 1]))
   );
   const [quantity, setQuantity] = useState(1);
   const dialogRef = useRef(null);
@@ -41,11 +43,15 @@ export default function CustomizeDialog({
   useEscapeKey(onCancel);
 
   const iceLevels = iceLevelsForCategory(drink.category);
+  // One entry per portion, in menu order (a double Boba is listed twice).
+  const toppings = TOPPINGS.flatMap((topping) =>
+    Array.from({ length: toppingCounts[topping.name] ?? 0 }, () => topping)
+  );
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
 
-  function toggleTopping(topping) {
-    const selected = !toppings.some((x) => x.name === topping.name);
-    setToppings(selected ? [...toppings, topping] : toppings.filter((x) => x.name !== topping.name));
+  function setToppingCount(topping, count) {
+    setToppingCounts((counts) => ({ ...counts, [topping.name]: count }));
+    if (count > 0) onVoiceAnnounce(`${t(topping.name)}: ${count}.`);
   }
 
   function updateQuantity(nextQuantity) {
@@ -85,15 +91,42 @@ export default function CustomizeDialog({
         </OptionGroup>
 
         <OptionGroup label={t("Toppings (choose any)")}>
-          {TOPPINGS.map((topping) => (
-            <Choice
-              key={topping.name}
-              selected={toppings.some((x) => x.name === topping.name)}
-              onClick={() => toggleTopping(topping)}
-            >
-              {t(topping.name)} (+{money(topping.price)})
-            </Choice>
-          ))}
+          {TOPPINGS.map((topping) => {
+            const count = toppingCounts[topping.name] ?? 0;
+            const name = t(topping.name);
+            return (
+              <span key={topping.name} className={`topping-choice ${count ? "topping-choice-selected" : ""}`}>
+                <Choice selected={count > 0} onClick={() => setToppingCount(topping, count ? 0 : 1)}>
+                  {name} (+{money(topping.price)})
+                </Choice>
+                {count > 0 && (
+                  <span className="topping-stepper">
+                    <button
+                      type="button"
+                      className="topping-step"
+                      aria-label={`${t("Remove one")} ${name}`}
+                      disabled={count <= 1}
+                      onClick={() => setToppingCount(topping, count - 1)}
+                    >
+                      −
+                    </button>
+                    <span className="topping-count" aria-live="polite" aria-label={`${name}: ${count}`}>
+                      {count}
+                    </span>
+                    <button
+                      type="button"
+                      className="topping-step"
+                      aria-label={`${t("Add another")} ${name}`}
+                      disabled={count >= MAX_TOPPING_PORTIONS}
+                      onClick={() => setToppingCount(topping, count + 1)}
+                    >
+                      +
+                    </button>
+                  </span>
+                )}
+              </span>
+            );
+          })}
         </OptionGroup>
 
         <div className="qty-row">
@@ -145,7 +178,7 @@ export function itemSummary(item, t = (text) => text) {
     t(item.size.label),
     `${item.sugar} ${t("sugar")}`,
     t(item.ice),
-    ...item.toppings.map((topping) => t(topping.name)),
+    ...groupToppings(item.toppings).map(({ name, count }) => `${t(name)}${count > 1 ? ` ×${count}` : ""}`),
   ];
 
   return parts.join(" · ");

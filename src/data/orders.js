@@ -14,7 +14,8 @@ import { TAX_RATE } from "../../config/tax.js";
  * @property {{ label: string, extra: number }} size
  * @property {string} sugar e.g. "50%".
  * @property {string} ice e.g. "Less Ice".
- * @property {{ name: string, price: number }[]} toppings
+ * @property {{ name: string, price: number }[]} toppings One entry per portion
+ *   (a double Boba is listed twice); see groupToppings.
  * @property {number} quantity
  */
 
@@ -34,6 +35,21 @@ function readAll() {
 export function itemPrice(item) {
   const toppings = item.toppings.reduce((sum, t) => sum + t.price, 0);
   return (item.basePrice + item.size.extra + toppings) * item.quantity;
+}
+
+/**
+ * Toppings with each name once and how many portions of it, in first-seen order.
+ * @param {{ name: string, price: number }[]} toppings One entry per portion.
+ * @returns {{ name: string, price: number, count: number }[]} price is per portion.
+ */
+export function groupToppings(toppings) {
+  const groups = new Map();
+  for (const topping of toppings) {
+    const group = groups.get(topping.name);
+    if (group) group.count += 1;
+    else groups.set(topping.name, { name: topping.name, price: topping.price, count: 1 });
+  }
+  return [...groups.values()];
 }
 
 /**

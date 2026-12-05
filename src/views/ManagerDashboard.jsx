@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
+import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
+import MenuPhotoCell from "../components/MenuPhotoCell.jsx";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
 import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
@@ -771,6 +773,8 @@ function MenuTab() {
   const [savingId, setSavingId] = useState(null);
   const [removing, setRemoving] = useState(null); // drink waiting for confirmation
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [newPhoto, setNewPhoto] = useState(null); // { blob, url } for the drink being added
+  const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
 
   async function load() {
     setLoading(true);
@@ -808,24 +812,53 @@ function MenuTab() {
   // Always offer the standard categories (even before they have drinks), then any others.
   const categories = sortCategories(new Set([...MENU_CATEGORIES, ...menu.map((d) => d.category)]));
 
+  function clearNewPhoto() {
+    if (newPhoto) URL.revokeObjectURL(newPhoto.url);
+    setNewPhoto(null);
+    setPhotoInputKey((key) => key + 1);
+  }
+
+  async function pickNewPhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file) return clearNewPhoto();
+    try {
+      const blob = await preparePhoto(file);
+      if (newPhoto) URL.revokeObjectURL(newPhoto.url);
+      setNewPhoto({ blob, url: URL.createObjectURL(blob) });
+    } catch (error) {
+      clearNewPhoto();
+      show("error", error.message);
+    }
+  }
+
   async function add(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
     setAdding(true);
     try {
-      const item = await createMenuItem({
+      let item = await createMenuItem({
         name: form.name,
         category: form.category,
         price: Number(form.price),
         available: form.available,
       });
+      let photoNote = "";
+      if (newPhoto) {
+        try {
+          item = { ...item, imageVersion: await uploadMenuPhoto(item.id, newPhoto.blob) };
+          photoNote = " with its photo";
+        } catch (error) {
+          photoNote = `, but the photo didn't upload (${error.message}). Use Upload in its row to try again`;
+        }
+      }
       setMenu((list) => [...list, item]);
       setForm({ ...EMPTY_MENU_FORM, category: form.category });
+      clearNewPhoto();
       show(
-        "success",
+        photoNote.startsWith(",") ? "error" : "success",
         item.available
-          ? `Added ${item.name}. It's now on the kiosk and cashier menus.`
-          : `Added ${item.name} as unavailable. Turn it on when it's ready to sell.`
+          ? `Added ${item.name}${photoNote}. It's now on the kiosk and cashier menus.`
+          : `Added ${item.name}${photoNote} as unavailable. Turn it on when it's ready to sell.`
       );
     } catch (error) {
       show("error", error.message);
@@ -951,6 +984,20 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
+        <label>
+          Photo (optional)
+          <span className="menu-form-photo">
+            <span className="menu-photo-thumb" aria-hidden="true">
+              {newPhoto ? <img src={newPhoto.url} alt="" /> : "🧋"}
+            </span>
+            <input key={photoInputKey} type="file" accept="image/png,image/jpeg,image/webp" onChange={pickNewPhoto} />
+            {newPhoto && (
+              <button type="button" className="btn btn-small" onClick={clearNewPhoto}>
+                Clear
+              </button>
+            )}
+          </span>
+        </label>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>
@@ -1000,6 +1047,7 @@ function MenuTab() {
           <table className="data-table">
             <thead>
               <tr>
+                <th>Photo</th>
                 <th>Drink</th>
                 <th>Category</th>
                 <th className="num">Price ($)</th>
@@ -1015,6 +1063,15 @@ function MenuTab() {
                 const inUse = d.orderCount > 0 || d.recipeCount > 0;
                 return (
                   <tr key={d.id} className={d.available ? "" : "row-off"}>
+                    <td>
+                      <MenuPhotoCell
+                        drink={d}
+                        onChange={(imageVersion) =>
+                          setMenu((list) => list.map((x) => (x.id === d.id ? { ...x, imageVersion } : x)))
+                        }
+                        onMessage={show}
+                      />
+                    </td>
                     <td>
                       {editing ? (
                         <input

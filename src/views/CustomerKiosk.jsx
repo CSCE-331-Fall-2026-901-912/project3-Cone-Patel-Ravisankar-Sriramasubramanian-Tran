@@ -143,6 +143,8 @@ export default function CustomerKiosk() {
       "Extra Ice",
       "Toppings (choose any)",
       ...TOPPINGS.map(({ name }) => name),
+      "Remove one",
+      "Add another",
       "Quantity",
       "Decrease quantity",
       "Increase quantity",

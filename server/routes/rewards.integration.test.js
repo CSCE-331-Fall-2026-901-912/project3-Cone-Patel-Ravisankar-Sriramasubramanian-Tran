@@ -93,7 +93,7 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     return { status: response.status, data: await response.json().catch(() => ({})) };
   }
   const item = (drinkId, extra = {}) => ({
-    drinkId, quantity: 1, size: { label: "Regular", extra: 0 }, sugar: "100%", ice: "Regular Ice", toppings: [], ...extra,
+    drinkId, quantity: 1, size: { label: "Small", extra: 0 }, sugar: "100%", ice: "Regular Ice", toppings: [], ...extra,
   });
   const boba = [{ name: "Boba", price: 0.75 }];
   const EMAIL = "Jamie.Lee@Example.com";
@@ -771,5 +771,20 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     const c = orders.find((o) => o.number === cash.data.number);
     assert.deepEqual([k.source, k.payment], ["Kiosk", "Card"]);
     assert.deepEqual([c.source, c.payment, c.employee], ["Cashier", "Unknown", "Cashier"]);
+  });
+  await t.test("sizes and extra topping portions are priced on the server", async () => {
+    const order = (items) => call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items } });
+    // Medium (+$0.50) with a triple Boba (3 x $0.75), even if the kiosk sends wrong prices.
+    const triple = Array.from({ length: 3 }, () => ({ name: "Boba", price: 0 }));
+    const ok = await order([item(1, { size: { label: "Medium", extra: 0 }, toppings: triple })]);
+    assert.equal(ok.status, 201, JSON.stringify(ok.data));
+    assert.equal(ok.data.subtotal, 7.75);
+    const saved = (await call("GET", "/pos/orders")).data.orders.find((o) => o.number === ok.data.number);
+    assert.equal(saved.items[0].toppings.length, 3);
+    assert.equal(saved.subtotal, 7.75);
+
+    const four = Array.from({ length: 4 }, () => ({ name: "Boba", price: 0.75 }));
+    assert.equal((await order([item(1, { toppings: four })])).status, 400, "at most 3 of one topping");
+    assert.equal((await order([item(1, { size: { label: "Regular", extra: 0 } })])).status, 400, "old size name is no longer offered");
   });
 });

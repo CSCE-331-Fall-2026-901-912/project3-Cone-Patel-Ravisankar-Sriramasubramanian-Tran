@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getActiveOrders, getRecentlyReady, getCompletedOrders, updateStatus, ORDER_KEYS } from "../data/orders.js";
+import { getActiveOrders, getRecentlyReady, getCompletedOrders, groupToppings, updateStatus, ORDER_KEYS } from "../data/orders.js";
 import { useLive } from "../data/store.js";
 import KitchenHistory from "../components/KitchenHistory.jsx";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
@@ -309,8 +309,8 @@ function Ticket({ order, now, setKitchenStatus }) {
               <li>{item.size.label}</li>
               <li>{item.sugar} sugar</li>
               <li>{item.ice}</li>
-              {item.toppings.map((t) => (
-                <li key={t.name}>+ {t.name}</li>
+              {groupToppings(item.toppings).map((t) => (
+                <li key={t.name}>+ {t.count > 1 ? `${t.count}× ` : ""}{t.name}</li>
               ))}
             </ul>
           </li>

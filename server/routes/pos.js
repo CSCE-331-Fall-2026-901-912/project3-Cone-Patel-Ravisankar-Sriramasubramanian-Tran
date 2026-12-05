@@ -1,5 +1,5 @@
 import { TAX_RATE } from "../../config/tax.js";
-import { SIZES, TOPPINGS } from "../../config/customization.js";
+import { MAX_TOPPING_PORTIONS, SIZES, TOPPINGS } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -103,7 +103,7 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
     : temporaryStatuses.get(Number(row.order_id)) || {};
   const refund = refunds.get(Number(row.order_id)) || null;
   const basePrice = Number(row.price);
-  const size = row.size || 'Regular';
+  const size = row.size || 'Regular'; // older orders were saved as 'Regular' (no extra)
   const extra = (SIZE_PRICES.get(size) ?? 0) / 100;
   const toppings = parseToppings(row.toppings);
   const qty = Number(row.quantity);
@@ -244,7 +244,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
           !SIZE_PRICES.has(size) ||
           !['0%', '25%', '50%', '75%', '100%', '125%'].includes(sugar) ||
           !['Hot', 'No Ice', 'Less Ice', 'Regular Ice', 'Extra Ice'].includes(ice) ||
-          !Array.isArray(toppings) || toppings.length > 10 ||
+          !Array.isArray(toppings) || toppings.length > TOPPINGS.length * MAX_TOPPING_PORTIONS ||
           toppings.some((t) => typeof t?.name !== 'string')) {
         throw invalid('Invalid order item customization');
       }
@@ -255,7 +255,11 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       );
       if (!menuResult.rowCount) throw invalid('A menu item is no longer available');
       const names = toppings.map((t) => t.name);
-      if (new Set(names).size !== names.length || names.some((n) => !TOPPING_PRICES.has(n))) {
+      // A topping is listed once per portion (["Boba", "Boba"] is a double).
+      const portions = new Map();
+      for (const name of names) portions.set(name, (portions.get(name) || 0) + 1);
+      if (names.some((n) => !TOPPING_PRICES.has(n)) ||
+          [...portions.values()].some((count) => count > MAX_TOPPING_PORTIONS)) {
         throw invalid('Invalid toppings');
       }
       const base = cents(menuResult.rows[0].price);

@@ -11,7 +11,8 @@ import { attachCupDesignToOrders, getCupDesignsForOrders } from '../services/cup
 
 // This adapter uses the team's EXISTING menu, orders and sale tables.
 // Database limitations: every cart line becomes its own orders/sale pair;
-// source, payment method, checkout group and kitchen status have no columns.
+// source, payment method and checkout group have no columns. Kitchen status
+// lives in its own table, order_kitchen_status.
 const router = Router();
 
 // SCRUM-40: Kiosk orders need no login. Cashier orders need a cashier or
@@ -30,9 +31,34 @@ const dollars = (value) => (value / 100).toFixed(2);
 const TOPPING_PRICES = new Map(TOPPINGS.map(({ name, price }) => [name, cents(price)]));
 const SIZE_PRICES = new Map(SIZES.map(({ label, extra }) => [label, cents(extra)]));
 
-// Kitchen status can only be temporary until the existing schema has a status
-// column (or a team-approved related table). This cache resets on server restart.
+// Kitchen status is saved in order_kitchen_status (server/sql/order_kitchen_status.sql).
+// Until that table exists, it falls back to this in-memory map, which resets
+// whenever the server restarts.
 const temporaryStatuses = new Map();
+let kitchenTableReady = false;
+let lastKitchenTableCheck = 0;
+
+/**
+ * Whether order_kitchen_status exists (checked at most every 30 s until it does).
+ * @returns {Promise<boolean>}
+ */
+async function kitchenStatusTableReady() {
+  if (kitchenTableReady) return true;
+  if (lastKitchenTableCheck !== 0 && Date.now() - lastKitchenTableCheck < 30000) return false;
+  const result = await pool.query("SELECT to_regclass('public.order_kitchen_status') IS NOT NULL AS ready");
+  lastKitchenTableCheck = Date.now();
+  kitchenTableReady = result.rows[0].ready === true;
+  return kitchenTableReady;
+}
+
+/** For tests that create the table mid-run. */
+export function resetKitchenStatusCheck() {
+  kitchenTableReady = false;
+  lastKitchenTableCheck = 0;
+  temporaryStatuses.clear();
+}
+
+const toMillis = (value) => (value ? new Date(value).getTime() : undefined);
 
 function invalid(message) {
   const err = new Error(message);
@@ -70,7 +96,11 @@ function parseToppings(value) {
  * @returns {object} { number, status, refund, subtotal, discount, tax, total, items, cupDesign, ... }
  */
 function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = new Map()) {
-  const statusInfo = temporaryStatuses.get(Number(row.order_id)) || {};
+  // Saved status when the table exists (columns present, null = no row yet);
+  // otherwise the in-memory fallback.
+  const statusInfo = row.kitchen_status !== undefined
+    ? { status: row.kitchen_status, startedAt: toMillis(row.kitchen_started_at), completedAt: toMillis(row.kitchen_completed_at) }
+    : temporaryStatuses.get(Number(row.order_id)) || {};
   const refund = refunds.get(Number(row.order_id)) || null;
   const basePrice = Number(row.price);
   const size = row.size || 'Regular';
@@ -107,6 +137,7 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
 // kitchen and manager screens all poll it.
 router.get('/', async (_req, res) => {
   try {
+    const persistent = await kitchenStatusTableReady();
     // Only recent sales belong in the live queue; the original database has
     // a large historical data set. Return a bounded recent window.
     const result = await pool.query({
@@ -114,6 +145,7 @@ router.get('/', async (_req, res) => {
         SELECT o.order_id, o.menu_id, o.quantity, o.size, o.sugar_level,
                o.ice_level, o.toppings, m.item_name, m.price,
                s.sale_time, s.total_amount, e.employee_name
+               ${persistent ? ', k.status AS kitchen_status, k.started_at AS kitchen_started_at, k.completed_at AS kitchen_completed_at' : ''}
         FROM (
           SELECT DISTINCT ON (order_id) order_id, sale_time, total_amount
           FROM sale
@@ -124,6 +156,7 @@ router.get('/', async (_req, res) => {
         JOIN orders o ON o.order_id = s.order_id
         JOIN menu m ON m.menu_id = o.menu_id
         LEFT JOIN employee e ON e.employee_id = o.employee_id
+        ${persistent ? 'LEFT JOIN order_kitchen_status k ON k.order_id = o.order_id' : ''}
         ORDER BY s.sale_time DESC, o.order_id DESC LIMIT 500`,
       query_timeout: 10000,
     });
@@ -145,7 +178,7 @@ router.get('/', async (_req, res) => {
         return new Map();
       });
     res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts, cupDesigns)), limitations: {
-      groupedCheckouts: false, persistentKitchenStatus: false,
+      groupedCheckouts: false, persistentKitchenStatus: persistent,
       sourceAndPaymentStored: false,
     }});
   } catch (error) {
@@ -300,7 +333,8 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
 });
 
 // PATCH /api/pos/orders/:number/status { status: "new" | "in-progress" | "ready" }
-// Kitchen/manager only. Kept in server memory (see temporaryStatuses).
+// Kitchen/manager only. Saved in order_kitchen_status, or in server memory until
+// that table exists (see temporaryStatuses).
 router.patch('/:number/status', requireKitchen, async (req, res) => {
   const number = Number(req.params.number);
   const { status } = req.body || {};
@@ -315,6 +349,23 @@ router.patch('/:number/status', requireKitchen, async (req, res) => {
     if (cancelled.get(number)?.type === 'cancellation') {
       return res.status(409).json({ error: 'This order was cancelled' });
     }
+    if (await kitchenStatusTableReady()) {
+      // Started time is kept from the first move past "new"; "new" clears both times.
+      await pool.query(
+        `INSERT INTO order_kitchen_status (order_id, status, started_at, completed_at)
+         VALUES ($1, $2::text,
+                 CASE WHEN $2::text = 'new' THEN NULL ELSE CURRENT_TIMESTAMP END,
+                 CASE WHEN $2::text = 'ready' THEN CURRENT_TIMESTAMP END)
+         ON CONFLICT (order_id) DO UPDATE SET
+           status = EXCLUDED.status,
+           started_at = CASE WHEN EXCLUDED.status = 'new' THEN NULL
+                             ELSE COALESCE(order_kitchen_status.started_at, EXCLUDED.started_at) END,
+           completed_at = EXCLUDED.completed_at,
+           updated_at = CURRENT_TIMESTAMP`,
+        [number, status]
+      );
+      return res.json({ success: true, persistent: true });
+    }
     const previous = temporaryStatuses.get(number) || {};
     temporaryStatuses.set(number, {
       status,
@@ -324,7 +375,7 @@ router.patch('/:number/status', requireKitchen, async (req, res) => {
     // Do not claim this is persisted to the database.
     res.json({ success: true, persistent: false, message: 'Status saved in server memory only' });
   } catch (error) {
-    console.error('Temporary kitchen status failed:', error);
+    console.error('Kitchen status update failed:', error);
     res.status(500).json({ error: 'Unable to update kitchen status' });
   }
 });

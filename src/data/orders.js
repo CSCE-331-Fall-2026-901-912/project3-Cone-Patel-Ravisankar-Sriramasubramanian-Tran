@@ -136,8 +136,8 @@ export function getCompletedOrders() {
 }
 
 /**
- * Saves a kitchen status change on the server (kept in server memory, not the
- * database) and refreshes the list. Shows an alert instead of throwing.
+ * Saves a kitchen status change on the server (in the database once
+ * order_kitchen_status exists) and refreshes the list. Shows an alert instead of throwing.
  * @param {number} number Order number.
  * @param {"new"|"in-progress"|"ready"} status
  */

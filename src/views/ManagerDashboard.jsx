@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
 import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
 import MenuPhotoCell from "../components/MenuPhotoCell.jsx";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
 import EmployeesTab from "../components/EmployeesTab.jsx";
 import { useLive, money } from "../data/store.js";
@@ -1186,6 +1187,8 @@ function MenuTab() {
 }
 
 function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
   const inUse = drink.orderCount > 0 || drink.recipeCount > 0;
   const uses = [
     drink.orderCount > 0 && `${drink.orderCount.toLocaleString()} past order${drink.orderCount === 1 ? "" : "s"}`,
@@ -1193,7 +1196,7 @@ function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
   ].filter(Boolean);
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="remove-drink-title" onClick={() => !busy && onCancel()}>
+    <div ref={dialogRef} className="overlay" role="dialog" aria-modal="true" aria-labelledby="remove-drink-title" onClick={() => !busy && onCancel()}>
       <div className="dialog menu-dialog" onClick={(e) => e.stopPropagation()}>
         <h2 id="remove-drink-title">Remove {drink.name}?</h2>
         {inUse ? (

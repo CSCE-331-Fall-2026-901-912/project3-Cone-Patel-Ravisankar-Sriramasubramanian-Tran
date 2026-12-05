@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCompletedOrders, updateStatus, ORDER_KEYS } from "../data/orders.js";
 import { useLive } from "../data/store.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import "./KitchenHistory.css";
 
 /**
@@ -87,6 +88,8 @@ function OrderDetails({ order, onClose }) {
     closeRef.current?.focus();
   }, [onClose]);
   useEscapeKey(onClose);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   function recall() {
     updateStatus(order.number, "in-progress");
@@ -100,7 +103,7 @@ function OrderDetails({ order, onClose }) {
   ];
 
   return (
-    <div className="overlay history-overlay" role="dialog" aria-modal="true" aria-labelledby="history-details-title" onClick={onClose}>
+    <div ref={dialogRef} className="overlay history-overlay" role="dialog" aria-modal="true" aria-labelledby="history-details-title" onClick={onClose}>
       <div className="history-window" onClick={(e) => e.stopPropagation()}>
         <header className="history-window-header">
           <div>

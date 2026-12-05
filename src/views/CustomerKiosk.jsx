@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { SHOP_NAME, sortCategories, SIZES, TOPPINGS } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
@@ -580,6 +581,8 @@ export default function CustomerKiosk() {
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [rewardsNotice, setRewardsNotice] = useState("");
   const [idleCountdown, setIdleCountdown] = useState(null);
+  const idleRef = useRef(null);
+  useDialogFocus(idleRef, idleCountdown !== null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
   // Cup / sticker designer: unlocks at 200 lifetime points.
@@ -874,7 +877,7 @@ export default function CustomerKiosk() {
         />
       )}
       {idleCountdown !== null && (
-        <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rewards-idle-title">
+        <div ref={idleRef} className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="rewards-idle-title">
           <div className="dialog rewards-dialog rewards-idle">
             <h2 id="rewards-idle-title">{t("Are you still there?")}</h2>
             <p aria-live="polite">

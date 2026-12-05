@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { refundOrder } from "../data/orders.js";
 import { money } from "../data/store.js";
 import "./RefundDialog.css";
@@ -20,6 +21,8 @@ export default function RefundDialog({ order, onClose, onDone }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const firstFieldRef = useRef(null);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   // Focus the first option when the window opens; Escape closes it.
   useEffect(() => {
@@ -54,7 +57,7 @@ export default function RefundDialog({ order, onClose, onDone }) {
   }
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="refund-title" onClick={() => !submitting && onClose()}>
+    <div ref={dialogRef} className="overlay" role="dialog" aria-modal="true" aria-labelledby="refund-title" onClick={() => !submitting && onClose()}>
       <form className="dialog refund-dialog" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <h2 id="refund-title">Cancel or refund order #{order.number}</h2>
 

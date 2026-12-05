@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS } from "../data/menu.js";
 import { itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
@@ -35,53 +37,8 @@ export default function CustomizeDialog({
   const [quantity, setQuantity] = useState(1);
   const dialogRef = useRef(null);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return undefined;
-
-    const previousFocus = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-
-    function getFocusableElements() {
-      return [...dialog.querySelectorAll(
-        'a[href], area[href], button, input:not([type="hidden"]), select, textarea, [tabindex]'
-      )].filter((element) =>
-        !element.matches(":disabled")
-        && element.tabIndex >= 0
-        && element.getClientRects().length > 0
-        && !element.closest('[aria-hidden="true"]')
-      );
-    }
-
-    function keepFocusInDialog(event) {
-      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
-
-      const focusableElements = getFocusableElements();
-      const first = focusableElements[0];
-      const last = focusableElements[focusableElements.length - 1];
-      const activeElement = document.activeElement;
-
-      if (!first) {
-        event.preventDefault();
-        dialog.focus();
-      } else if (event.shiftKey && (activeElement === first || !dialog.contains(activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (activeElement === last || !dialog.contains(activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener("keydown", keepFocusInDialog, true);
-    getFocusableElements()[0]?.focus();
-
-    return () => {
-      document.removeEventListener("keydown", keepFocusInDialog, true);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, []);
+  useDialogFocus(dialogRef);
+  useEscapeKey(onCancel);
 
   const iceLevels = iceLevelsForCategory(drink.category);
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };

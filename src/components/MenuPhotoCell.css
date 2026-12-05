@@ -32,15 +32,92 @@
   gap: 0.25rem;
 }
 
+/* Add-drink form: one tile, the same height and border as the other fields, that
+   opens the file picker and shows the chosen photo and its name. */
 .menu-form-photo {
   display: flex;
-  flex-direction: row !important;
-  align-items: center;
-  gap: 0.6rem !important;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 0 1 260px;
+  min-width: 0;
 }
 
-.menu-form-photo input[type="file"] {
-  min-height: 0 !important;
-  padding: 0.3rem !important;
-  max-width: 15rem;
+.menu-form-photo-label {
+  font-weight: 600;
+  font-size: 0.95rem;
 }
+
+.menu-form-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.inline-form .menu-photo-picker {
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.3rem 0.7rem 0.3rem 0.35rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: #fff;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.inline-form .menu-photo-picker:hover {
+  border-color: var(--primary);
+  background: var(--bg);
+}
+
+/* The real file input stays focusable for keyboards and screen readers. */
+.menu-photo-picker-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.menu-photo-picker:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.menu-photo-picker-icon,
+.menu-photo-picker-thumb {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+}
+
+.menu-photo-picker-icon {
+  padding: 3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  background: var(--bg);
+}
+
+.menu-photo-picker-thumb { object-fit: cover; }
+
+.menu-photo-picker-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-photo-picker-clear { flex: none; font-weight: 600; }

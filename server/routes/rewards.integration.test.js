@@ -31,6 +31,7 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
   const refundSql = readFileSync(new URL("../sql/order_refund.sql", import.meta.url), "utf8");
 
   // Fresh data every run (local database only, see the guard above).
+  await pool.query("DROP TABLE IF EXISTS order_kitchen_status");
   await pool.query(`DROP TABLE IF EXISTS rewards_transaction, rewards_order_line, rewards_checkout,
     rewards_session, rewards_email_code, rewards_customer`);
   await pool.query(refundSql);
@@ -689,5 +690,75 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     assert.equal((await signUpWithName(email, "Samuel")).data.account.firstName, "Sam");
     assert.equal((await signUpWithName("early.bird@example.com", "Early")).data.account.firstName, "Early");
     assert.equal((await signIn("early.bird@example.com")).account.firstName, "Early", "no name sent keeps it");
+  });
+  // Kitchen status (server/sql/order_kitchen_status.sql) ----------------------
+  const { resetKitchenStatusCheck } = await import("./pos.js");
+  const kitchenSql = readFileSync(new URL("../sql/order_kitchen_status.sql", import.meta.url), "utf8");
+  const placeKioskOrder = async () => {
+    const r = await call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items: [item(1)] } });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    return r.data.number;
+  };
+  const backdate = (number, interval) =>
+    pool.query("UPDATE sale SET sale_time = LOCALTIMESTAMP - $2::interval WHERE order_id = $1", [number, interval]);
+  const kitchenOrder = async (number) =>
+    (await call("GET", "/pos/orders")).data.orders.find((o) => o.number === number);
+  const setStatus = (number, status, as = "manager") =>
+    call("PATCH", `/pos/orders/${number}/status`, { as, body: { status } });
+
+  let servedYesterday;
+  let justPlaced;
+  await t.test("kitchen status before its table: kept in memory and lost on restart", async () => {
+    resetKitchenStatusCheck();
+    servedYesterday = await placeKioskOrder();
+    justPlaced = await placeKioskOrder();
+    await backdate(servedYesterday, "1 day");
+    const r = await setStatus(justPlaced, "ready");
+    assert.equal(r.status, 200);
+    assert.equal(r.data.persistent, false);
+    assert.equal((await kitchenOrder(justPlaced)).status, "ready");
+    resetKitchenStatusCheck(); // a server restart
+    assert.equal((await kitchenOrder(justPlaced)).status, "new", "the old behavior this fixes");
+    assert.equal((await setStatus(justPlaced, "ready", "cashier")).status, 403, "cashiers can't change it");
+  });
+
+  await t.test("kitchen status migration marks only orders over an hour old as ready, once", async () => {
+    await pool.query(kitchenSql);
+    resetKitchenStatusCheck();
+    const old = await kitchenOrder(servedYesterday);
+    assert.equal(old.status, "ready");
+    assert.equal(old.completedAt, undefined, "completed time isn't known for old orders");
+    assert.equal((await kitchenOrder(justPlaced)).status, "new", "recent orders stay in the queue");
+
+    await backdate(justPlaced, "2 hours");
+    await pool.query(kitchenSql); // running it again changes nothing
+    resetKitchenStatusCheck();
+    assert.equal((await kitchenOrder(justPlaced)).status, "new");
+    const res = await call("GET", "/pos/orders");
+    assert.equal(res.data.limitations.persistentKitchenStatus, true);
+  });
+
+  await t.test("kitchen status is saved in the database and survives a restart", async () => {
+    const number = await placeKioskOrder();
+    assert.equal((await setStatus(number, "in-progress")).data.persistent, true);
+    const started = (await kitchenOrder(number)).startedAt;
+    assert.ok(started > 0);
+    assert.equal((await setStatus(number, "ready")).status, 200);
+    resetKitchenStatusCheck(); // a server restart
+    const ready = await kitchenOrder(number);
+    assert.equal(ready.status, "ready");
+    assert.equal(ready.startedAt, started, "started time is kept");
+    assert.ok(ready.completedAt >= started);
+
+    await setStatus(number, "new"); // recalled to the queue
+    const recalled = await kitchenOrder(number);
+    assert.equal(recalled.status, "new");
+    assert.equal(recalled.startedAt, undefined);
+    assert.equal(recalled.completedAt, undefined);
+    const row = await pool.query("SELECT status FROM order_kitchen_status WHERE order_id = $1", [number]);
+    assert.equal(row.rows[0].status, "new");
+
+    assert.equal((await setStatus(999999, "ready")).status, 404);
+    assert.equal((await setStatus(number, "done")).status, 400);
   });
 });

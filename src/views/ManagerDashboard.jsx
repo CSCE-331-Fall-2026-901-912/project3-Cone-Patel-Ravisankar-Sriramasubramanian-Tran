@@ -774,7 +774,7 @@ function MenuTab() {
   const [savingId, setSavingId] = useState(null);
   const [removing, setRemoving] = useState(null); // drink waiting for confirmation
   const [removeBusy, setRemoveBusy] = useState(false);
-  const [newPhoto, setNewPhoto] = useState(null); // { blob, url } for the drink being added
+  const [newPhoto, setNewPhoto] = useState(null); // { blob, url, name } for the drink being added
   const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
 
   async function load() {
@@ -825,7 +825,7 @@ function MenuTab() {
     try {
       const blob = await preparePhoto(file);
       if (newPhoto) URL.revokeObjectURL(newPhoto.url);
-      setNewPhoto({ blob, url: URL.createObjectURL(blob) });
+      setNewPhoto({ blob, url: URL.createObjectURL(blob), name: file.name });
     } catch (error) {
       clearNewPhoto();
       show("error", error.message);
@@ -985,20 +985,37 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
-        <label>
-          Photo (optional)
-          <span className="menu-form-photo">
-            <span className="menu-photo-thumb" aria-hidden="true">
-              {newPhoto ? <img src={newPhoto.url} alt="" /> : "🧋"}
-            </span>
-            <input key={photoInputKey} type="file" accept="image/png,image/jpeg,image/webp" onChange={pickNewPhoto} />
+        <div className="menu-form-photo">
+          <span className="menu-form-photo-label" id="new-drink-photo-label">Photo (optional)</span>
+          <div className="menu-form-photo-row">
+            {/* The whole tile opens the file picker; the real input is hidden. */}
+            <label className="menu-photo-picker">
+              <input
+                key={photoInputKey}
+                className="menu-photo-picker-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-labelledby="new-drink-photo-label"
+                onChange={pickNewPhoto}
+              />
+              {newPhoto ? (
+                <img className="menu-photo-picker-thumb" src={newPhoto.url} alt="" />
+              ) : (
+                <svg className="menu-photo-picker-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <circle cx="9" cy="10" r="1.6" />
+                  <path d="M4 17l5-4.5 3.5 3 3-2.5L20 17" />
+                </svg>
+              )}
+              <span className="menu-photo-picker-text">{newPhoto ? newPhoto.name : "Choose photo"}</span>
+            </label>
             {newPhoto && (
-              <button type="button" className="btn btn-small" onClick={clearNewPhoto}>
-                Clear
+              <button type="button" className="btn-link menu-photo-picker-clear" onClick={clearNewPhoto} aria-label="Remove chosen photo">
+                Remove
               </button>
             )}
-          </span>
-        </label>
+          </div>
+        </div>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>

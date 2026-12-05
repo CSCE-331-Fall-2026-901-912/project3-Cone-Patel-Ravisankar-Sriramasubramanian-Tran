@@ -30,6 +30,7 @@ const dollars = (value) => (value / 100).toFixed(2);
 // Convert the shared customization configuration into integer cents for checkout.
 const TOPPING_PRICES = new Map(TOPPINGS.map(({ name, price }) => [name, cents(price)]));
 const SIZE_PRICES = new Map(SIZES.map(({ label, extra }) => [label, cents(extra)]));
+const COLD_ONLY_TOPPINGS = new Set(TOPPINGS.filter((t) => t.coldOnly).map((t) => t.name));
 
 // Kitchen status is saved in order_kitchen_status (server/sql/order_kitchen_status.sql).
 // Until that table exists, it falls back to this in-memory map, which resets
@@ -261,6 +262,9 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       if (names.some((n) => !TOPPING_PRICES.has(n)) ||
           [...portions.values()].some((count) => count > MAX_TOPPING_PORTIONS)) {
         throw invalid('Invalid toppings');
+      }
+      if (ice === 'Hot' && names.some((n) => COLD_ONLY_TOPPINGS.has(n))) {
+        throw invalid('That topping is only for cold drinks');
       }
       const base = cents(menuResult.rows[0].price);
       const extras = SIZE_PRICES.get(size) +

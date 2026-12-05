@@ -981,10 +981,8 @@ function MenuTab() {
             required
           />
         </label>
-        <label className="toggle menu-form-toggle">
-          <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
-          Available now
-        </label>
+        {/* Second row: photo, availability, Add. */}
+        <span className="form-row-break" aria-hidden="true" />
         <div className="menu-form-photo">
           <span className="menu-form-photo-label" id="new-drink-photo-label">Photo (optional)</span>
           <div className="menu-form-photo-row">
@@ -1015,6 +1013,13 @@ function MenuTab() {
               </button>
             )}
           </div>
+        </div>
+        <div className="menu-form-available">
+          <span className="menu-form-photo-label">Availability</span>
+          <label className="toggle switch menu-form-switch">
+            <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
+            Available now
+          </label>
         </div>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
@@ -1134,7 +1139,7 @@ function MenuTab() {
                       )}
                     </td>
                     <td>
-                      <label className="toggle">
+                      <label className="toggle switch">
                         <input
                           type="checkbox"
                           checked={d.available}

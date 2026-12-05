@@ -38,12 +38,12 @@
 
 .review-item-details {
   margin: 0.35rem 0 0;
-  color: #896E61;
+  color: var(--muted);
 }
 
 .review-item-each {
   margin: 0.25rem 0 0;
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 
@@ -110,7 +110,7 @@
 
 .review-count {
   margin: -0.5rem 0 0;
-  color: #896E61;
+  color: var(--muted);
 }
 
 .review-summary .cart-total {

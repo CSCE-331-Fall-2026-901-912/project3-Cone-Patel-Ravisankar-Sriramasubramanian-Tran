@@ -21,7 +21,7 @@
 }
 
 .refund-summary dt {
-  color: #896E61;
+  color: var(--muted);
   font-weight: 600;
 }
 
@@ -69,7 +69,7 @@
 .refund-type-help {
   display: block;
   margin-top: 0.15rem;
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.92rem;
 }
 
@@ -136,7 +136,7 @@
 }
 
 .row-cancelled td {
-  color: #896E61;
+  color: var(--muted);
 }
 
 .order-actions-cell .btn {

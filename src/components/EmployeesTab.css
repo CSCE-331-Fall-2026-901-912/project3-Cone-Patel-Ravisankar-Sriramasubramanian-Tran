@@ -11,7 +11,7 @@
 }
 
 .employees-you {
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 

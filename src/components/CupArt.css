@@ -22,7 +22,7 @@
 .ticket-cup strong {
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--primary);
+  color: var(--primary-on-accent);
 }
 
 .receipt-cup {

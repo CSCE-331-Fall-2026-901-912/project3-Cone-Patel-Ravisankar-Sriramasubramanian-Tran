@@ -113,9 +113,13 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
   // sale.total_amount is authoritative; old rows may not include calculated tax.
   const total = row.total_amount == null ? subtotal - discount : Number(row.total_amount);
   const placedAt = row.sale_time ? new Date(row.sale_time).getTime() : 0;
+  // Source isn't stored, but cashier orders always record the cashier's
+  // employee_id and kiosk orders never do. Kiosk orders are always paid by card;
+  // a cashier order's payment (cash or card) isn't stored.
+  const fromCashier = row.employee_id != null;
   return {
-    number: Number(row.order_id), source: 'Unknown', employee: row.employee_name || null,
-    payment: 'Unknown',
+    number: Number(row.order_id), source: fromCashier ? 'Cashier' : 'Kiosk', employee: row.employee_name || null,
+    payment: fromCashier ? 'Unknown' : 'Card',
     // A cancelled order leaves the kitchen queue (SCRUM-41).
     status: refund?.type === 'cancellation' ? 'cancelled' : (statusInfo.status || 'new'),
     refund,
@@ -142,7 +146,7 @@ router.get('/', async (_req, res) => {
     // a large historical data set. Return a bounded recent window.
     const result = await pool.query({
       text: `
-        SELECT o.order_id, o.menu_id, o.quantity, o.size, o.sugar_level,
+        SELECT o.order_id, o.employee_id, o.menu_id, o.quantity, o.size, o.sugar_level,
                o.ice_level, o.toppings, m.item_name, m.price,
                s.sale_time, s.total_amount, e.employee_name
                ${persistent ? ', k.status AS kitchen_status, k.started_at AS kitchen_started_at, k.completed_at AS kitchen_completed_at' : ''}

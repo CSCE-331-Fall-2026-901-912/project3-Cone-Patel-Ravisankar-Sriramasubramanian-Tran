@@ -761,4 +761,15 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     assert.equal((await setStatus(999999, "ready")).status, 404);
     assert.equal((await setStatus(number, "done")).status, 400);
   });
+  await t.test("orders show where they came from", async () => {
+    const kiosk = await call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items: [item(1)] } });
+    const cash = await cashierOrder(null, { items: [item(1)] });
+    assert.equal(kiosk.status, 201);
+    assert.equal(cash.status, 201);
+    const { orders } = (await call("GET", "/pos/orders")).data;
+    const k = orders.find((o) => o.number === kiosk.data.number);
+    const c = orders.find((o) => o.number === cash.data.number);
+    assert.deepEqual([k.source, k.payment], ["Kiosk", "Card"]);
+    assert.deepEqual([c.source, c.payment, c.employee], ["Cashier", "Unknown", "Cashier"]);
+  });
 });

@@ -1,7 +1,9 @@
 import { itemSummary } from "./CustomizeDialog.jsx";
 import { itemPrice, TAX_RATE } from "../data/orders.js";
 import { money } from "../data/store.js";
+import { useRef } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import CupArt, { describeDesign } from "./CupArt.jsx";
 import "./Receipt.css";
 
@@ -13,9 +15,11 @@ import "./Receipt.css";
  */
 export default function Receipt({ order, onClose }) {
   useEscapeKey(onClose);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+    <div ref={dialogRef} className="overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
       <div className="dialog receipt">
         <h2 id="receipt-title">Receipt</h2>
         <p className="receipt-meta">

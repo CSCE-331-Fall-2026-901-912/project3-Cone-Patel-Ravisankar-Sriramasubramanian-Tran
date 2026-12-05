@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import {
   checkInRewards, checkVerification, isValidEmail, isValidFirstName, POINTS_PER_DOLLAR, startVerification,
 } from "../data/rewards.js";
@@ -46,6 +47,8 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
 
   const cancel = useCallback(() => !busy && onCancel(), [busy, onCancel]);
   useEscapeKey(cancel);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     if (step === "email") emailRef.current?.focus();
@@ -208,7 +211,7 @@ export default function RewardsSignIn({ onSignedIn, onCancel, verifyEmail, t = (
   const seconds = String(secondsLeft % 60).padStart(2, "0");
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="rewards-signin-title">
+    <div ref={dialogRef} className="overlay" role="dialog" aria-modal="true" aria-labelledby="rewards-signin-title">
       <div className="dialog rewards-dialog">
         {step === "sending" && (
           <>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { fetchMenu, fetchEmployees } from "../data/api.js";
 import { placeOrder, itemPrice, orderTotals, getActiveOrders, ORDER_KEYS } from "../data/orders.js";
 import { useLive, money } from "../data/store.js";
@@ -54,6 +55,8 @@ export default function CashierScreen() {
   const [cart, setCart] = useState([]);
   const [search, setSearch] = useState("");
   const [pendingPayment, setPendingPayment] = useState(null);
+  const confirmRef = useRef(null);
+  useDialogFocus(confirmRef, Boolean(pendingPayment));
   const [receipt, setReceipt] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
@@ -365,7 +368,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
         </aside>
       </div>
       {pendingPayment && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div ref={confirmRef} className="overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
           {needsVerification ? (
             <div className="dialog dialog-compact">
               <h2 id="confirm-title">Verify to redeem {redeemPoints} points</h2>

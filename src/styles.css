@@ -1292,6 +1292,7 @@ h1, h2, .hub-card-title {
 .kiosk .menu-grid {
   gap: 1.25rem;
   grid-auto-rows: 1fr; /* every row as tall as the tallest card */
+  align-self: start; /* only as tall as its cards, so a single row isn't stretched */
 }
 
 .kiosk .drink-card {

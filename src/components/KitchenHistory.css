@@ -74,7 +74,7 @@
 }
 
 .history-stat-label {
-  color: #896E61;
+  color: var(--muted);
   font-weight: 700;
 }
 
@@ -118,7 +118,7 @@
 
 .history-source {
   display: block;
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.85rem;
 }
 
@@ -169,7 +169,7 @@
 
 .history-window-sub {
   margin: 0.2rem 0 0;
-  color: #896E61;
+  color: var(--muted);
   font-weight: 600;
 }
 
@@ -187,7 +187,7 @@
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #896E61;
+  color: var(--muted);
 }
 
 .history-items {
@@ -222,7 +222,7 @@
 }
 
 .history-step-missing {
-  color: #896E61;
+  color: var(--muted);
 }
 
 .history-total {

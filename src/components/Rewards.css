@@ -92,7 +92,7 @@
 .boba-cup-text {
   margin: 0;
   font-size: 0.85rem;
-  color: #896E61;
+  color: var(--muted);
   max-width: 11rem;
 }
 
@@ -209,7 +209,7 @@
 }
 
 .rewards-option input { width: 22px; height: 22px; }
-.rewards-option-disabled { color: #896E61; cursor: not-allowed; }
+.rewards-option-disabled { color: var(--muted); cursor: not-allowed; }
 
 .rewards-line-discount { color: #487A59; font-weight: 700; }
 
@@ -296,7 +296,7 @@
 .rewards-hint {
   margin: 0;
   font-size: 0.85rem;
-  color: #896E61;
+  color: var(--muted);
 }
 
 /* Earn-only check-in: prompt to verify before redeeming */

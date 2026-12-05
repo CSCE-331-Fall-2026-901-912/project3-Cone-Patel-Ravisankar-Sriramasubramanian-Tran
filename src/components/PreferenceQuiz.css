@@ -20,7 +20,7 @@
 
 .kiosk-quiz-promo h2 {
   margin: 0;
-  color: #98634B;
+  color: var(--primary-on-accent);
   font-family: "DM Serif Display", Georgia, serif;
   font-size: clamp(1.25rem, 3vw, 1.5rem);
   font-weight: 400;

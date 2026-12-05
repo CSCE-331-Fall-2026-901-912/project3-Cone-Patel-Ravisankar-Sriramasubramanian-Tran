@@ -4,14 +4,15 @@
   --bg: #FFF8F1;           /* Vanilla cream */
   --surface: #FFFFFF;
   --text: #58392F;         /* Dark cocoa */
-  --muted: #896E61;
+  --muted: #735A4E;        /* 4.5:1+ on cream and pink backgrounds */
   --border: #E9CFC3;
   --primary: #98634B;      /* Milk chocolate */
   --primary-text: #FFFFFF;
   --accent: #F6D3D1;       /* Strawberry pink */
+  --primary-on-accent: #7F5240; /* primary-colored text on pink, 4.5:1+ */
   --success: #487A59;
   --warn: #B7791F;
-  --late: #C0392B;
+  --late: #A93226;
   --focus: #1D4ED8;
 
   font-family: "DM Sans", sans-serif;
@@ -233,7 +234,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .toggle { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
 .toggle input { width: 20px; height: 20px; }
 .status { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 700; font-size: 0.9rem; }
-.status-new { background: var(--accent); color: var(--primary); }
+.status-new { background: var(--accent); color: var(--primary-on-accent); }
 .status-in-progress { background: #fbefd9; color: #8a5a12; }
 .status-ready, .status-ok { background: #e3f1e8; color: var(--success); }
 .status-low { background: #f9dedb; color: var(--late); }
@@ -371,12 +372,12 @@ h1, h2, .hub-card-title {
   font-family: Georgia, serif;
   font-style: italic;
   font-size: 1.15rem;
-  color: #A56E60;
+  color: #8E5A4C;
 }
 
 .hub-team {
   font-size: 0.85rem;
-  color: #896E61;
+  color: var(--muted);
   letter-spacing: 0.08em;
 }
 
@@ -450,7 +451,7 @@ h1, h2, .hub-card-title {
 
 .hub-card-desc {
   font-size: 0.8rem;
-  color: #896E61;
+  color: var(--muted);
 }
 
 .hub-card:hover {
@@ -506,7 +507,7 @@ h1, h2, .hub-card-title {
 
 .hub-user-email {
   font-size: 0.85rem;
-  color: #777;
+  color: var(--muted);
 }
 
 .hub-user-info .hub-user-role {
@@ -617,7 +618,7 @@ h1, h2, .hub-card-title {
 }
 
 .manager .manager-brand-sub {
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.8rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -674,7 +675,7 @@ h1, h2, .hub-card-title {
 }
 
 .manager .stat-label {
-  color: #896E61;
+  color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -955,7 +956,7 @@ h1, h2, .hub-card-title {
 }
 
 .cashier .muted-light {
-  color: #896E61;
+  color: var(--muted);
   opacity: 1;
 }
 
@@ -1204,7 +1205,7 @@ h1, h2, .hub-card-title {
 }
 
 .kiosk .kiosk-header p {
-  color: #896E61;
+  color: var(--muted);
   font-size: 1.05rem;
   opacity: 1;
 }
@@ -1428,7 +1429,7 @@ h1, h2, .hub-card-title {
 }
 
 .kitchen .kitchen-header p {
-  color: #896E61;
+  color: var(--muted);
   font-size: 1rem;
   font-weight: 700;
 }
@@ -1468,7 +1469,7 @@ h1, h2, .hub-card-title {
 }
 
 .kitchen .ticket-status {
-  color: #896E61;
+  color: var(--muted);
   font-weight: 700;
   letter-spacing: 0.06em;
 }
@@ -1493,7 +1494,7 @@ h1, h2, .hub-card-title {
 
 .kitchen .timer-late {
   background: #F9DEDB;
-  color: #C0392B;
+  color: var(--late);
 }
 
 /* Drink details */
@@ -1503,7 +1504,7 @@ h1, h2, .hub-card-title {
 }
 
 .kitchen .mods {
-  color: #896E61;
+  color: var(--muted);
   line-height: 1.5;
 }
 
@@ -1532,7 +1533,7 @@ h1, h2, .hub-card-title {
 
 /* Empty kitchen message */
 .kitchen .kitchen-empty {
-  color: #896E61;
+  color: var(--muted);
   text-align: center;
   padding: 4rem 2rem;
 }
@@ -2408,7 +2409,7 @@ h1, h2, .hub-card-title {
 .assistant-compose { display: flex; gap: 8px; border-top: 1px solid #e9cfc3; padding: 10px; background: white; }
 .assistant-compose input { flex: 1; min-width: 0; border: 1px solid #d9bdb0; border-radius: 10px; padding: 10px 12px; font: inherit; color: #58392f; }
 .assistant-compose button { border: none; border-radius: 10px; padding: 10px 13px; color: white; background: #98634b; font-weight: 700; }
-.assistant-disclaimer { font-size: .68rem; color: #896e61; margin: 0; padding: 0 12px 10px; background: white; }
+.assistant-disclaimer { font-size: .68rem; color: var(--muted); margin: 0; padding: 0 12px 10px; background: white; }
 .assistant-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 480px) { .assistant-widget { right: 10px; bottom: 10px; } .assistant-panel { height: min(530px, calc(100dvh - 90px)); } }
 

@@ -3,7 +3,7 @@
 
 export const SHOP_NAME = "Boba Bliss";
 
-export { SIZES, TOPPINGS } from "../../config/customization.js";
+export { SIZES, TOPPINGS, TOPPING_GROUPS } from "../../config/customization.js";
 
 // Menu categories in the order their tabs appear (kiosk, cashier, quiz).
 // A category a manager types that isn't listed here goes after these, A to Z.

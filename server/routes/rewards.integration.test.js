@@ -790,6 +790,7 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     const pudding = [{ name: "Pudding", price: 0.75 }];
     assert.equal((await order([item(1, { ice: "Hot", toppings: pudding })])).status, 400, "no cold-only toppings in a hot drink");
     assert.equal((await order([item(1, { ice: "Hot", toppings: boba })])).status, 400, "boba is cold only");
+    assert.equal((await order([item(1, { ice: "Hot", toppings: [{ name: "Red Bean", price: 0.75 }] })])).status, 400);
     assert.equal((await order([item(1, { ice: "Hot", toppings: [{ name: "Salted Cheese Foam", price: 1 }] })])).status, 400);
     const syrup = await order([item(1, { ice: "Hot", toppings: [{ name: "Brown Sugar Syrup", price: 0 }] })]);
     assert.equal(syrup.status, 201, "brown sugar syrup is fine hot");

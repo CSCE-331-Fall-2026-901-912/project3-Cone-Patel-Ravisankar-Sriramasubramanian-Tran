@@ -8,19 +8,22 @@ export const SIZES = [
   { label: "Large", extra: 0.75 },
 ];
 
-// Shown in this order: toppings for hot or cold drinks first, then coldOnly
-// ones, which can't go in a hot drink (ice level "Hot").
+// Sections of the add-on list in the customize dialog, in order.
+export const TOPPING_GROUPS = ["Toppings", "Cream", "Flavors"];
+
+// Shown in this order within each group. coldOnly add-ons can't go in a hot
+// drink (ice level "Hot"); only the flavors and whipped cream can.
 export const TOPPINGS = [
-  { name: "Red Bean", price: 0.75 },
-  { name: "Whipped Cream", price: 0.25 },
-  { name: "Cinnamon Powder", price: 0.15 },
-  { name: "Brown Sugar Syrup", price: 0.5 },
-  { name: "Tapioca Boba", price: 0.75, coldOnly: true },
-  { name: "Crystal Boba", price: 0.75, coldOnly: true },
-  { name: "Lychee Jelly", price: 0.75, coldOnly: true },
-  { name: "Pudding", price: 0.75, coldOnly: true },
-  { name: "Cheese Foam", price: 1.0, coldOnly: true },
-  { name: "Salted Cheese Foam", price: 1.0, coldOnly: true },
+  { name: "Tapioca Boba", price: 0.75, group: "Toppings", coldOnly: true },
+  { name: "Crystal Boba", price: 0.75, group: "Toppings", coldOnly: true },
+  { name: "Red Bean", price: 0.75, group: "Toppings", coldOnly: true },
+  { name: "Lychee Jelly", price: 0.75, group: "Toppings", coldOnly: true },
+  { name: "Pudding", price: 0.75, group: "Toppings", coldOnly: true },
+  { name: "Whipped Cream", price: 0.25, group: "Cream" },
+  { name: "Cheese Foam", price: 1.0, group: "Cream", coldOnly: true },
+  { name: "Salted Cheese Foam", price: 1.0, group: "Cream", coldOnly: true },
+  { name: "Brown Sugar Syrup", price: 0.5, group: "Flavors" },
+  { name: "Cinnamon Powder", price: 0.15, group: "Flavors" },
 ];
 
 // Toppings that were renamed. Older orders keep the old name; this finds its price.

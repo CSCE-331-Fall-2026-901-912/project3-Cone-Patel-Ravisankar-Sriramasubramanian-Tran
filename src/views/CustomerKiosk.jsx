@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { SHOP_NAME, sortCategories, SIZES, TOPPINGS } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
@@ -134,6 +134,8 @@ export default function CustomerKiosk() {
       "Clear",
       "drink",
       "drinks",
+      "item",
+      "items",
       "found",
       "Loading menu...",
       "No drinks found. Try another search or clear your search.",
@@ -570,6 +572,7 @@ export default function CustomerKiosk() {
   const [idleCountdown, setIdleCountdown] = useState(null);
   const idleRef = useRef(null);
   const cartHeadingRef = useRef(null);
+  const cartListRef = useRef(null);
   useDialogFocus(idleRef, idleCountdown !== null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
@@ -709,6 +712,30 @@ export default function CustomerKiosk() {
 
   const { subtotal, tax, total } = orderTotals(cart);
   const drinkCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  // Desktop: when the order list scrolls, end it halfway through a drink, so
+  // customers can see there are more drinks below.
+  useLayoutEffect(() => {
+    const desktop = window.matchMedia("(min-width: 901px)");
+    function peekList() {
+      const list = cartListRef.current;
+      if (!list) return;
+      list.style.maxHeight = "";
+      if (!desktop.matches || list.scrollHeight <= list.clientHeight + 1) return;
+      const space = list.clientHeight;
+      const items = [...list.children];
+      let height = 0;
+      for (const item of items) {
+        const middle = item.offsetTop - list.offsetTop + item.offsetHeight / 2;
+        if (middle > space) break;
+        height = middle;
+      }
+      if (height > 0) list.style.maxHeight = `${height}px`;
+    }
+    peekList();
+    window.addEventListener("resize", peekList);
+    return () => window.removeEventListener("resize", peekList);
+  }, [cart, rewardsSession, language, translations]);
 
   /** Phone order bar: scroll down to the order panel and move focus to it. */
   function showCart() {
@@ -1271,7 +1298,7 @@ export default function CustomerKiosk() {
             {cart.length === 0 ? (
               <p className="muted">{t("No drinks yet.")}</p>
             ) : (
-              <ul className="cart-list">
+              <ul className="cart-list" ref={cartListRef}>
                 {cart.map((item) => (
                   <li key={item.cartId} className="cart-item">
                     <div>
@@ -1310,7 +1337,12 @@ export default function CustomerKiosk() {
                 <div><span>{t("Tax")}</span><span>{money(tax)}</span></div>
               </div>
               <div className="cart-total">
-                <span>{t("Total")}</span>
+                <span>
+                  {t("Total")}
+                  {drinkCount > 0 && (
+                    <span className="cart-total-count"> ({drinkCount} {t(drinkCount === 1 ? "item" : "items")})</span>
+                  )}
+                </span>
                 <span>{money(total)}</span>
               </div>
               <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={reviewOrder}>

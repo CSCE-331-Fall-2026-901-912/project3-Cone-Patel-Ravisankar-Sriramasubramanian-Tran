@@ -27,6 +27,8 @@ export async function apiJson(path, options = {}) {
  * @property {string} category
  * @property {number} price Base price in dollars.
  * @property {boolean} active Available to order.
+ * @property {number|null} imageVersion Set when a manager uploaded a photo.
+ * @property {boolean} imageHidden The manager removed the built-in photo.
  */
 
 /**
@@ -44,6 +46,8 @@ export async function fetchMenu(signal) {
       category: item.category,
       price: Number(item.price),
       active: item.availability,
+      imageVersion: item.image_version ?? null,
+      imageHidden: item.image_hidden === true,
     }));
 }
 

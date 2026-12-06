@@ -94,7 +94,6 @@ export default function MenuPhotoCell({ drink, onChange, onMessage }) {
           </svg>
         )}
         <span className="menu-photo-overlay" aria-hidden="true">{busy ? "Saving…" : action}</span>
-        {uploaded && !busy && <span className="menu-photo-tag" aria-hidden="true">Custom</span>}
       </button>
       {(uploaded || showingBuiltIn) && (
         <button

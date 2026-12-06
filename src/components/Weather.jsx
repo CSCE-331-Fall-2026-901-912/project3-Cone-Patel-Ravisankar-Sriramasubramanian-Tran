@@ -40,6 +40,27 @@ function useWeather() {
   return { weather, error };
 }
 
+// Drink names in the server's suggestions (server/routes/weather.js), shown in bold.
+const SUGGESTED_DRINKS = ["classic milk tea", "cozy milk tea", "iced fruit tea", "warm milk tea"];
+
+/**
+ * The suggestion with its drink name in bold. A translated suggestion that no
+ * longer contains the English name is shown as plain text.
+ * @param {string} text
+ */
+function Suggestion({ text }) {
+  const drink = SUGGESTED_DRINKS.find((name) => text.includes(name));
+  if (!drink) return text;
+  const start = text.indexOf(drink);
+  return (
+    <>
+      {text.slice(0, start)}
+      <strong>{drink}</strong>
+      {text.slice(start + drink.length)}
+    </>
+  );
+}
+
 /**
  * Kiosk banner: current weather plus a drink suggestion.
  * Hides itself if the weather can't be loaded so customers never see an error.
@@ -60,7 +81,7 @@ export function WeatherBanner({ t = (text) => text }) {
         {units}
       </span>
       <span className="weather-banner-condition">{t(current.condition)}</span>
-      <span className="weather-banner-suggestion">{t(suggestion)}</span>
+      <span className="weather-banner-suggestion"><Suggestion text={t(suggestion)} /></span>
     </aside>
   );
 }

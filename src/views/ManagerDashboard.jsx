@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import {
-  fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem,
+  fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem, fetchMenuRecipe,
   fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
 } from "../data/menuApi.js";
 import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
@@ -812,9 +812,33 @@ function MenuTab() {
   const [newPhoto, setNewPhoto] = useState(null); // { blob, url, name } for the drink being added
   const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
   const [recipeFormKey, setRecipeFormKey] = useState(0); // bump to clear the recipe table
+  const [recipeOpen, setRecipeOpen] = useState(false); // the new drink's recipe table is showing
   const [recipeDrink, setRecipeDrink] = useState(null);
   const [recipeInventory, setRecipeInventory] = useState([]);
   const [recipeInventoryError, setRecipeInventoryError] = useState("");
+  // New drinks start with the shop's usual sugar, ice and topping amounts,
+  // copied from an existing drink; only the drink's own ingredients are left to fill in.
+  const [standardRecipe, setStandardRecipe] = useState(null);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const firstDrinkId = menu[0]?.id;
+
+  useEffect(() => {
+    if (firstDrinkId == null || standardRecipe) return undefined;
+    let active = true;
+    fetchMenuRecipe(firstDrinkId).then(({ recipe }) => {
+      if (!active || !recipe?.customizations?.length) return;
+      const standard = { ...emptyRecipe(), customizations: recipe.customizations };
+      setStandardRecipe(standard);
+      // Only fill in the form if the manager hasn't started on the recipe yet.
+      const current = formRef.current.recipe;
+      if (!current.customizations.length && current.sizes.every((entry) => !entry.ingredients.length)) {
+        setForm((latest) => ({ ...latest, recipe: standard }));
+        setRecipeFormKey((key) => key + 1);
+      }
+    }).catch(() => {}); // without it, new drinks just start with an empty recipe
+    return () => { active = false; };
+  }, [firstDrinkId, standardRecipe]);
 
   useEffect(() => {
     let active = true;
@@ -906,8 +930,9 @@ function MenuTab() {
         }
       }
       setMenu((list) => [...list, item]);
-      setForm({ ...EMPTY_MENU_FORM, category: form.category });
-      setRecipeFormKey((key) => key + 1); // start the next drink with an empty recipe table
+      setForm({ ...EMPTY_MENU_FORM, category: form.category, recipe: standardRecipe ?? emptyRecipe() });
+      setRecipeFormKey((key) => key + 1); // start the next drink's recipe table fresh
+      setRecipeOpen(false);
       clearNewPhoto();
       show(
         photoNote.startsWith(",") ? "error" : "success",
@@ -1070,17 +1095,29 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
-        <details className="menu-recipe-form-section">
-          <summary>Recipe</summary>
-          {recipeInventoryError && <p role="alert">Unable to load inventory ingredients: {recipeInventoryError}</p>}
-          <RecipeIngredientsEditor
-            key={recipeFormKey}
-            value={form.recipe}
-            inventory={recipeInventory}
-            onChange={(recipe) => setForm((current) => ({ ...current, recipe }))}
-            disabled={adding}
-          />
-        </details>
+        <div className="menu-recipe-form-section">
+          <button
+            type="button"
+            className="btn btn-small menu-recipe-toggle"
+            aria-expanded={recipeOpen}
+            aria-controls="new-drink-recipe"
+            onClick={() => setRecipeOpen((open) => !open)}
+          >
+            {recipeOpen ? "Hide recipe" : "+ Add recipe & ingredients"}
+          </button>
+          {recipeOpen && (
+            <div id="new-drink-recipe" className="menu-recipe-form-body">
+              {recipeInventoryError && <p role="alert">Unable to load inventory ingredients: {recipeInventoryError}</p>}
+              <RecipeIngredientsEditor
+                key={recipeFormKey}
+                value={form.recipe}
+                inventory={recipeInventory}
+                onChange={(recipe) => setForm((current) => ({ ...current, recipe }))}
+                disabled={adding}
+              />
+            </div>
+          )}
+        </div>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>

@@ -30,6 +30,13 @@ const IDLE_WARNING_SECONDS = 15;
 // How long the "Added to bag" popup shows (matches its CSS animation).
 const ADDED_TOAST_MS = 1400;
 
+/** Greeting for the time of day on the kiosk's clock. */
+function greeting(hour = new Date().getHours()) {
+  if (hour < 12) return "Good morning!";
+  if (hour < 17) return "Good afternoon!";
+  return "Good evening!";
+}
+
 /**
  * Customer self-service kiosk: browse and search the menu, customize drinks,
  * take the preference quiz, review and place card orders, and optionally sign
@@ -45,7 +52,7 @@ export default function CustomerKiosk() {
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
   const [popular, setPopular] = useState([]); // best sellers for the front page
-  // Brief "Added to bag" popup after a drink is added: { key, name, quantity, image }.
+  // Brief full-screen "Added to bag" after a drink is added (a key that restarts its animation).
   const [addedToast, setAddedToast] = useState(null);
   const addedToastTimer = useRef(null);
   useEffect(() => () => clearTimeout(addedToastTimer.current), []);
@@ -85,7 +92,11 @@ export default function CustomerKiosk() {
     const texts = [
       // Header and search
       "Self-service ordering",
-      "Added to bag",
+      "Added to bag!",
+      "Good morning!",
+      "Good afternoon!",
+      "Good evening!",
+      "What are you craving today?",
       FEATURED_TAB,
       "Staff Picks",
       "Hand-picked by our team",
@@ -95,7 +106,7 @@ export default function CustomerKiosk() {
       "points with this order",
       "Reward unlocked!",
       "Need a little inspiration?",
-      "Answer 4 quick questions to discover your perfect boba match!",
+      "4 quick questions to find your boba match.",
       "Find Your Perfect Drink",
       "Language:",
       "Accessibility controls",
@@ -743,14 +754,13 @@ export default function CustomerKiosk() {
     voice.announceAfterRender(`${item.quantity} × ${t(item.name)} ${t("added to your order.")}`);
     setCustomizing(null);
     setQuizCustomization(null);
-    showAddedToast(item);
+    showAddedToast();
   }
 
-  /** Shows the "Added to bag" popup for a moment (a new add restarts it). */
-  function showAddedToast(item) {
-    const drink = menu.find((d) => d.id === item.drinkId);
+  /** Shows the full-screen "Added to bag" for a moment (a new add restarts it). */
+  function showAddedToast() {
     clearTimeout(addedToastTimer.current);
-    setAddedToast({ key: Date.now(), name: item.name, quantity: item.quantity, image: drink ? drinkImageUrl(drink) : null });
+    setAddedToast(Date.now());
     addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TOAST_MS);
   }
 
@@ -1085,14 +1095,19 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      {/* Weather and the drink quiz side by side (stacked on phones). */}
+      {/* Greeting, weather and the drink quiz side by side (stacked on phones). */}
       <div className="kiosk-top-row">
+        <div className="kiosk-greeting">
+          <p className="kiosk-greeting-hello">{t(greeting())}</p>
+          <p className="kiosk-greeting-sub">{t("What are you craving today?")}</p>
+        </div>
+
         <WeatherBanner t={t} />
 
         <section className="kiosk-quiz-promo" aria-labelledby="kiosk-quiz-title">
           <div>
             <h2 id="kiosk-quiz-title">{t("Need a little inspiration?")}</h2>
-            <p>{t("Answer 4 quick questions to discover your perfect boba match!")}</p>
+            <p>{t("4 quick questions to find your boba match.")}</p>
           </div>
           <button
             ref={quizButtonRef}
@@ -1278,16 +1293,12 @@ export default function CustomerKiosk() {
         </aside>
       </div>
 
-      {/* Quick confirmation after adding a drink; it fades away on its own and
-          doesn't block taps (the voice assistant announces the add separately). */}
+      {/* Quick full-screen confirmation after adding a drink; it fades away on its
+          own and doesn't block taps (the voice assistant announces the add separately). */}
       {addedToast && (
-        <div key={addedToast.key} className="kiosk-added-toast" aria-hidden="true">
+        <div key={addedToast} className="kiosk-added-toast" aria-hidden="true">
           <span className="kiosk-added-check">✓</span>
-          {addedToast.image && <img src={addedToast.image} alt="" />}
-          <span className="kiosk-added-text">
-            <strong>{t("Added to bag")}</strong>
-            <span>{addedToast.quantity} × {t(addedToast.name)}</span>
-          </span>
+          <strong>{t("Added to bag!")}</strong>
         </div>
       )}
 

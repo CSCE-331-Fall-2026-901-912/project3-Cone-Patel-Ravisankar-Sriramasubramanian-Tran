@@ -182,6 +182,43 @@ export default function CashierScreen() {
 const query = search.trim().toLowerCase();
 const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(query)) : menu;
 
+  // Category bar: jumps to a section of the full menu (it doesn't filter).
+  const shownCategories = categories.filter((c) => visibleMenu.some((d) => d.category === c));
+  const categoryHeadings = useRef({}); // category -> its <h2>
+  const [currentCategory, setCurrentCategory] = useState("");
+  const jumpingUntil = useRef(0); // while a jump scrolls, keep its category highlighted
+
+  /** Scrolls the menu to a category and moves focus to its heading. */
+  function jumpToCategory(category) {
+    const heading = categoryHeadings.current[category];
+    if (!heading) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    heading.focus({ preventScroll: true });
+    jumpingUntil.current = Date.now() + 1000;
+    setCurrentCategory(category);
+  }
+
+  // Highlights the category whose section is at the top of the menu while scrolling.
+  const shownKey = shownCategories.join("|");
+  useEffect(() => {
+    const sections = Object.values(categoryHeadings.current)
+      .filter((heading) => heading?.isConnected)
+      .map((heading) => heading.closest(".cashier-category"));
+    if (!sections.length || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < jumpingUntil.current) return;
+        const top = entries.filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setCurrentCategory(top.target.dataset.category);
+      },
+      { rootMargin: "0px 0px -70% 0px" }
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [shownKey]);
+
   function addToCart(item) {
     setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
     setCustomizing(null);
@@ -257,27 +294,48 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
 
       <div className="cashier-body">
         <section className="cashier-menu" aria-label="Menu">
-          <div className="cashier-search">
-          <label htmlFor="cashier-search-input">Search drinks</label>
-          <input
-            id="cashier-search-input"
-            type="search"
-            placeholder="Type a drink name"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {search && (
-            <button type="button" className="btn btn-small" onClick={() => setSearch("")}>Clear</button>
-          )}
+          {/* One compact row that stays at the top: search, then the category bar. */}
+          <div className="cashier-toolbar">
+            <div className="cashier-search">
+              <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+              <label htmlFor="cashier-search-input" className="visually-hidden">Search drinks</label>
+              <input
+                id="cashier-search-input"
+                type="search"
+                placeholder="Search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setSearch("")}>
+                  <span aria-hidden="true">✕</span>
+                </button>
+              )}
+            </div>
+            {shownCategories.length > 1 && (
+              <nav className="cashier-jump" aria-label="Jump to category">
+                {shownCategories.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`cashier-jump-btn${c === currentCategory ? " cashier-jump-current" : ""}`}
+                    aria-current={c === currentCategory ? "location" : undefined}
+                    onClick={() => jumpToCategory(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </nav>
+            )}
           </div>
           <p className="muted" role="status">
             {query && visibleMenu.length === 0 ? `No drinks match "${search.trim()}".` : ""}
           </p>
           {menuLoading && <p className="muted" role="status">Loading menu...</p>}
           {menuError && <p className="muted" role="alert">{menuError}</p>}
-          {categories.filter((c) => visibleMenu.some((d) => d.category === c)).map((c) => (
-            <div key={c} className="cashier-category">
-              <h2>{c}</h2>
+          {shownCategories.map((c) => (
+            <div key={c} className="cashier-category" data-category={c}>
+              <h2 ref={(element) => { categoryHeadings.current[c] = element; }} tabIndex={-1}>{c}</h2>
               <div className="cashier-grid">
                 {visibleMenu
                   .filter((d) => d.category === c)

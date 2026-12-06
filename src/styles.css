@@ -2864,69 +2864,82 @@ h1, h2, .hub-card-title {
   stroke-linejoin: round;
 }
 
-/* "Added to bag": a small card that pops in at the centre, then fades away.
+/* "Added to bag": a full-screen confirmation that fades in, then away.
    The 1.4s animation matches ADDED_TOAST_MS in CustomerKiosk.jsx. */
 .kiosk-added-toast {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  inset: 0;
   z-index: 1200;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.85rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.85rem 1.4rem 0.85rem 0.9rem;
-  color: #58392F;
-  background: #FFFDF9;
-  border: 2px solid #E9CFC3;
-  border-radius: 20px;
-  box-shadow: 0 12px 32px #4b2b2030;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 2rem;
+  background: rgba(255, 248, 241, 0.92);
   pointer-events: none;
   animation: kiosk-added 1.4s ease forwards;
 }
 .kiosk-added-check {
-  flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 128px;
+  height: 128px;
   color: #fff;
+  font-size: 4rem;
   font-weight: 800;
   background: var(--success);
   border-radius: 50%;
-  animation: kiosk-added-check 0.35s 0.1s ease-out backwards;
+  box-shadow: 0 12px 32px #4b2b2030;
+  animation: kiosk-added-check 0.45s 0.05s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
-.kiosk-added-toast img {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  border-radius: 12px;
-}
-.kiosk-added-text { display: flex; flex-direction: column; min-width: 0; }
-.kiosk-added-text strong {
+.kiosk-added-toast strong {
   font-family: "DM Serif Display", Georgia, serif;
-  font-size: 1.3rem;
+  font-size: clamp(2.2rem, 6vw, 3.5rem);
   font-weight: 400;
   color: #98634B;
+  text-align: center;
+  animation: kiosk-added-text 0.45s 0.1s ease-out backwards;
 }
-.kiosk-added-text span { font-size: 0.95rem; overflow-wrap: anywhere; }
 @keyframes kiosk-added {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
-  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.98); }
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
 }
 @keyframes kiosk-added-check {
-  from { transform: scale(0.4); }
+  from { transform: scale(0.3); }
   to { transform: scale(1); }
 }
+@keyframes kiosk-added-text {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .kiosk-added-check { animation: none; }
-  @keyframes kiosk-added {
-    0%, 100% { opacity: 0; transform: translate(-50%, -50%); }
-    10%, 85% { opacity: 1; transform: translate(-50%, -50%); }
-  }
+  .kiosk-added-check,
+  .kiosk-added-toast strong { animation: none; }
+}
+
+/* Kiosk greeting: plain text (no box) before the weather and quiz cards. */
+.kiosk-greeting {
+  flex: 0 1 15rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 0.25rem;
+}
+.kiosk-greeting p { margin: 0; }
+.kiosk-greeting-hello {
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  color: #98634B;
+}
+.kiosk-greeting-sub {
+  margin-top: 0.2rem !important;
+  color: #86675C; /* 4.86:1 on the kiosk background (WCAG AA) */
+  font-weight: 400;
 }
 
 /* Desktop: the order panel stays in view and scrolls on its own, so the menu
@@ -2956,7 +2969,7 @@ h1, h2, .hub-card-title {
   margin: 1rem 1.5rem 0;
 }
 .kiosk-top-row .weather-banner {
-  flex: 0 1 24rem; margin: 0;
+  flex: 0 1 21rem; margin: 0;
   align-content: center;
   border-radius: 20px;
 }
@@ -2973,10 +2986,16 @@ h1, h2, .hub-card-title {
 @media (max-width: 1100px) {
   .kiosk .kiosk-header { padding-top: 4.5rem; }
   .kiosk-top-row .kiosk-quiz-promo { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+  /* The greeting gets its own line above the two cards. */
+  .kiosk-top-row { flex-wrap: wrap; }
+  .kiosk-greeting { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+  .kiosk-greeting-sub { margin-top: 0 !important; }
 }
 @media (max-width: 700px) {
   .kiosk-top-row { flex-direction: column; margin: 0.75rem 1rem 0; gap: 0.75rem; }
   .kiosk-top-row .weather-banner { flex: none; }
+  .kiosk-greeting { flex-basis: auto; flex-direction: column; gap: 0; }
+  .kiosk-greeting-hello { font-size: 1.5rem; }
 }
 @media (max-width: 600px) {
   .kiosk .kiosk-header .kiosk-language { margin-top: 0.5rem; }

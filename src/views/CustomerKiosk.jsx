@@ -105,6 +105,7 @@ export default function CustomerKiosk() {
       "points with this order",
       "Reward unlocked!",
       "Find Your Perfect Drink",
+      "Not sure what to pick?",
       "Take the Drink Quiz",
       "Language:",
       "Accessibility controls",
@@ -1093,23 +1094,24 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      {/* Welcome strip: greeting, then the weather tip with the drink quiz button beside it. */}
+      {/* Welcome strip: greeting, weather tip, then a line with a link to the drink quiz. */}
       <div className="kiosk-welcome">
         <p className="kiosk-greeting">{t(greeting())}</p>
-        <div className="kiosk-welcome-row">
-          <WeatherBanner t={t} />
+        <WeatherBanner t={t} />
+        <p className="kiosk-quiz-line">
+          <span aria-hidden="true" className="kiosk-quiz-icon">🧋</span>
+          {t("Not sure what to pick?")}{" "}
           <button
             ref={quizButtonRef}
             type="button"
-            className="kiosk-quiz-button"
+            className="kiosk-quiz-link"
             disabled={loading || Boolean(menuError) || menu.length === 0}
             onClick={() => setQuizOpen(true)}
           >
-            <span aria-hidden="true">🧋</span>
             {t("Take the Drink Quiz")}
-            <span aria-hidden="true" className="kiosk-quiz-arrow">→</span>
+            <span aria-hidden="true" className="kiosk-quiz-arrow"> →</span>
           </button>
-        </div>
+        </p>
       </div>
       {!loading && !menuError && menu.length === 0 && (
         <p className="muted" role="status">

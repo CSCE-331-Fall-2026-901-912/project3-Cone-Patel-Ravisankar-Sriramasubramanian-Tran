@@ -20,6 +20,8 @@ import { drinkImageUrl } from "../data/drinkImages.js";
  * @param {string} [props.initialSugar] Preselected sugar level (from the quiz).
  * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
  * @param {(message: string) => void} [props.onVoiceAnnounce] Kiosk voice feedback.
+ * @param {import("../data/orders.js").CartItem} [props.editItem] Order line being
+ *   edited (Cashier): its choices are preselected and the button saves instead of adds.
  */
 export default function CustomizeDialog({
   drink,
@@ -31,17 +33,22 @@ export default function CustomizeDialog({
   initialSugar = "100%",
   initialToppings = [],
   onVoiceAnnounce = () => {},
+  editItem = null,
 }) {
-  const [size, setSize] = useState(SIZES[0]);
-  const [sugar, setSugar] = useState(initialSugar);
-  const [ice, setIce] = useState("Regular Ice");
+  const [size, setSize] = useState(() =>
+    SIZES.find((s) => s.label === editItem?.size.label) ?? SIZES[0]
+  );
+  const [sugar, setSugar] = useState(editItem?.sugar ?? initialSugar);
+  const [ice, setIce] = useState(editItem?.ice ?? "Regular Ice");
   // Portions of each topping by name (0 or missing = not chosen).
   const [toppingCounts, setToppingCounts] = useState(() =>
-    Object.fromEntries(initialToppings.map((name) => [name, 1]))
+    editItem
+      ? Object.fromEntries(groupToppings(editItem.toppings).map(({ name, count }) => [name, count]))
+      : Object.fromEntries(initialToppings.map((name) => [name, 1]))
   );
   // Toppings taken out when Hot was chosen, shown in a note until the ice changes.
   const [removedForHot, setRemovedForHot] = useState([]);
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(editItem?.quantity ?? 1);
   const dialogRef = useRef(null);
   const addButtons = useRef({}); // topping name -> its + button
 
@@ -204,7 +211,7 @@ export default function CustomizeDialog({
             {t("Cancel")}
           </button>
           <button className="btn btn-primary" onClick={() => onAdd(item)}>
-            {t("Add to Order")} · {money(itemPrice(item))}
+            {t(editItem ? "Save Changes" : "Add to Order")} · {money(itemPrice(item))}
           </button>
         </div>
       </div>

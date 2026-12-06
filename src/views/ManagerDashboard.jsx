@@ -1549,14 +1549,14 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
                 {deductionSettings.incomplete.length > 5 && `, and ${deductionSettings.incomplete.length - 5} more`}.
               </p>
             )}
-            <div className="row-actions">
-              <button type="button" className="btn" onClick={onOpenMenu}>
+            <div className="row-actions deduction-actions">
+              <button type="button" className="btn btn-small" onClick={onOpenMenu}>
                 Recipes in Menu
               </button>
               {!deductionSettings.enabled && (
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-small"
                   onClick={() => {
                     setBulkReviewError("");
                     setBulkReviewOpen(true);
@@ -1566,15 +1566,15 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
                   Review and verify all recipes
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={toggleDeductions}
+                disabled={busy || (!deductionSettings.enabled && !deductionSettings.ready)}
+              >
+                {deductionSettings.enabled ? "Disable deductions" : "Enable deductions"}
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn"
-              onClick={toggleDeductions}
-              disabled={busy || (!deductionSettings.enabled && !deductionSettings.ready)}
-            >
-              {deductionSettings.enabled ? "Disable deductions" : "Enable deductions"}
-            </button>
           </>
         )}
         {bulkReviewMessage && <p role="status">{bulkReviewMessage}</p>}

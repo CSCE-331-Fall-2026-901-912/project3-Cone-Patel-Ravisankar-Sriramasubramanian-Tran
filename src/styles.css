@@ -2920,24 +2920,42 @@ h1, h2, .hub-card-title {
   .kiosk-added-toast strong { animation: none; }
 }
 
-/* Desktop: the order panel stays in view and scrolls on its own, so the menu
-   and the order don't move together. Its drink list scrolls while the totals
-   and Review Order stay visible. The bottom gap clears the chat button. */
+/* Kiosk order panel: totals and Review Order sit together at the bottom. */
+.kiosk .cart-footer { display: flex; flex-direction: column; gap: 1rem; }
+.kiosk .cart-item-links { display: flex; gap: 0.6rem; }
+
+/* Kiosk right column: the rewards box on its own, the order panel below it. */
+.kiosk-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.kiosk-side .cart { position: static; align-self: stretch; }
+.kiosk-side .rewards-panel { box-shadow: 3px 3px 0 #F0D4C9; }
+
+/* Desktop: the right column stays in view, separate from the menu. The order
+   panel fills the rest of its height: "Your Order" stays at the top, the drink
+   list scrolls on its own, and the totals and Review Order stay at the bottom.
+   The bottom gap clears the chat button. */
 @media (min-width: 901px) {
   .kiosk .kiosk-body { padding-bottom: 5.5rem; }
-  .kiosk .cart {
+  .kiosk-side {
+    position: sticky;
     top: 1rem;
+    align-self: start;
     max-height: calc(100vh - 7rem);
     max-height: calc(100dvh - 7rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
-  .kiosk .cart > * { flex-shrink: 0; }
-  .kiosk .cart .cart-list {
+  .kiosk-side > * { flex-shrink: 0; }
+  .kiosk-side .cart {
     flex: 1 1 auto;
     flex-shrink: 1;
-    min-height: 5rem;
+    min-height: 16rem;
+    overflow: hidden;
+  }
+  .kiosk-side .cart > * { flex-shrink: 0; }
+  .kiosk-side .cart .cart-list {
+    flex: 1 1 auto;
+    flex-shrink: 1;
+    min-height: 3rem;
     max-height: none;
+    overflow-y: auto;
     overscroll-behavior: contain;
   }
 }

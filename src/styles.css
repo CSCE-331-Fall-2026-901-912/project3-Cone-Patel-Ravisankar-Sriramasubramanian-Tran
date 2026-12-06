@@ -2949,7 +2949,8 @@ h1, h2, .hub-card-title {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.15rem;
-  margin: 1rem 2rem 0;
+  /* Extra space below (no line) sets the welcome apart from the search and menu. */
+  margin: 1rem 2rem 0.75rem;
 }
 .kiosk-greeting {
   margin: 0;
@@ -3019,7 +3020,7 @@ h1, h2, .hub-card-title {
   .kiosk .kiosk-header { padding-top: 4.5rem; }
 }
 @media (max-width: 700px) {
-  .kiosk-welcome { margin: 0.85rem 1rem 0; }
+  .kiosk-welcome { margin: 0.85rem 1rem 0.5rem; }
   .kiosk-greeting { font-size: 1.6rem; }
   /* Flows as one sentence that wraps like normal text. */
   .kiosk-welcome .weather-banner { display: block; }

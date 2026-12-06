@@ -5,6 +5,7 @@ import { placeOrder, itemPrice, orderTotals, getActiveOrders, ORDER_KEYS } from 
 import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
+import AddedToBag, { ADDED_TO_BAG_MS } from "../components/AddedToBag.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
 import CashierRewardsLookup, { checkRedemption, RedeemVerification } from "../components/CashierRewardsLookup.jsx";
 import { sortCategories } from "../data/menu.js";
@@ -53,6 +54,10 @@ export default function CashierScreen() {
   const [customizing, setCustomizing] = useState(null);
   // Order line being edited in the customize dialog (null when adding a new drink).
   const [editingLine, setEditingLine] = useState(null);
+  // Brief full-screen "Added to bag" after a drink is added (a key that restarts it).
+  const [addedToast, setAddedToast] = useState(null);
+  const addedToastTimer = useRef(null);
+  useEffect(() => () => clearTimeout(addedToastTimer.current), []);
   const [cart, setCart] = useState([]);
   const [search, setSearch] = useState("");
   const [pendingPayment, setPendingPayment] = useState(null);
@@ -83,6 +88,8 @@ export default function CashierScreen() {
   const { subtotal, tax, total, discount, pointsEarned } = rewardsCustomer
     ? rewardsEstimate(cart, redeemPoints)
     : { ...orderTotals(cart), discount: 0, pointsEarned: 0 };
+  // Drinks in the order, counting quantities ("Total (3 items)").
+  const drinkCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const canEarn = Boolean(rewardsCustomer?.verified || rewardsCustomer?.earnTicket);
   const pendingPoints = canEarn && cart.length > 0 ? pointsEarned : 0;
   const employee = employees.find((e) => e.id === Number(employeeId));
@@ -232,6 +239,9 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       setCart(cart.map((line) => (line.cartId === editingLine.cartId ? { ...item, cartId: line.cartId } : line)));
     } else {
       setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
+      clearTimeout(addedToastTimer.current);
+      setAddedToast(Date.now());
+      addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TO_BAG_MS);
     }
     closeCustomize();
   }
@@ -464,7 +474,12 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
             <div><span>Tax</span><span>{money(tax)}</span></div>
           </div>
           <div className="cart-total">
-            <span>Total</span>
+            <span>
+              Total
+              {drinkCount > 0 && (
+                <span className="cart-total-count"> ({drinkCount} {drinkCount === 1 ? "item" : "items"})</span>
+              )}
+            </span>
             <span>{money(total)}</span>
           </div>
           {orderError && <p className="muted" role="alert">{orderError}</p>}
@@ -508,6 +523,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           )}
         </div>
       )}
+      {addedToast && <AddedToBag key={addedToast} />}
       {customizing && (
         <CustomizeDialog
           key={editingLine?.cartId ?? customizing.id}

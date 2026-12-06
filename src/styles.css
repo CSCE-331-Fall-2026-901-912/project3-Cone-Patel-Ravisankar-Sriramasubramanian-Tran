@@ -1280,16 +1280,19 @@ h1, h2, .hub-card-title {
   flex-shrink: 0;
 }
 
+/* Order cards: compact, with little space between them. */
 .cashier .cart-item {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.75rem;
+  gap: 0.3rem;
+  padding: 0.55rem 0.7rem;
   background: #FFFDF9;
   border: 1px solid #E9CFC3;
-  border-radius: 14px;
-  box-shadow: 2px 2px 0 #F0D4C9;
+  border-radius: 12px;
+  box-shadow: none;
 }
+
+.cashier .cashier-order .cart-list { gap: 0.45rem; }
 
 .cashier .cart-item-heading,
 .cashier .cart-item-actions {
@@ -1313,8 +1316,10 @@ h1, h2, .hub-card-title {
 }
 
 .cashier .cart-item-details {
-  line-height: 1.4;
+  line-height: 1.35;
 }
+
+.cashier .cart-total-count { font-size: 0.9rem; font-weight: 600; color: #86675C; }
 
 .cashier .cart-quantity-controls {
   display: inline-flex;
@@ -1323,9 +1328,10 @@ h1, h2, .hub-card-title {
 }
 
 .cashier .cart-quantity-controls .qty-btn {
-  width: 36px;
-  min-height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 9px;
 }
 
 .cashier .cart-quantity-controls .qty {
@@ -2914,9 +2920,10 @@ h1, h2, .hub-card-title {
   stroke-linejoin: round;
 }
 
-/* "Added to bag": a full-screen confirmation that fades in, then away.
-   The 1.4s animation matches ADDED_TOAST_MS in CustomerKiosk.jsx. */
-.kiosk-added-toast {
+/* "Added to bag" (Kiosk and Cashier, AddedToBag.jsx): a full-screen
+   confirmation with a paper bag that fades in, then away. The 1.4s animation
+   matches ADDED_TO_BAG_MS. */
+.added-toast {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -2924,50 +2931,58 @@ h1, h2, .hub-card-title {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.25rem;
+  gap: 1rem;
   padding: 2rem;
   background: rgba(255, 248, 241, 0.92);
   pointer-events: none;
-  animation: kiosk-added 1.4s ease forwards;
+  animation: added-fade 1.4s ease forwards;
 }
-.kiosk-added-check {
-  display: grid;
-  place-items: center;
-  width: 128px;
-  height: 128px;
-  color: #fff;
-  font-size: 4rem;
-  font-weight: 800;
-  background: var(--success);
-  border-radius: 50%;
-  box-shadow: 0 12px 32px #4b2b2030;
-  animation: kiosk-added-check 0.45s 0.05s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+.added-bag {
+  width: 140px;
+  height: 140px;
+  filter: drop-shadow(0 10px 18px #4b2b2030);
+  animation: added-pop 0.45s 0.05s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
-.kiosk-added-toast strong {
+.added-bag-body { fill: #C99B78; stroke: #98634B; stroke-width: 3; stroke-linejoin: round; }
+.added-bag-handle { fill: none; stroke: #98634B; stroke-width: 5; stroke-linecap: round; }
+.added-bag-fold { fill: none; stroke: #98634B; stroke-width: 2.5; stroke-linecap: round; opacity: 0.55; }
+.added-bag-check {
+  fill: none;
+  stroke: #FFFDF9;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: added-check 0.35s 0.35s ease-out forwards;
+}
+.added-toast strong {
   font-family: "DM Serif Display", Georgia, serif;
   font-size: clamp(2.2rem, 6vw, 3.5rem);
   font-weight: 400;
   color: #98634B;
   text-align: center;
-  animation: kiosk-added-text 0.45s 0.1s ease-out backwards;
+  animation: added-text 0.45s 0.1s ease-out backwards;
 }
-@keyframes kiosk-added {
+@keyframes added-fade {
   0% { opacity: 0; }
   14% { opacity: 1; }
   80% { opacity: 1; }
   100% { opacity: 0; }
 }
-@keyframes kiosk-added-check {
-  from { transform: scale(0.3); }
-  to { transform: scale(1); }
+@keyframes added-pop {
+  from { transform: scale(0.3) rotate(-8deg); }
+  to { transform: scale(1) rotate(0); }
 }
-@keyframes kiosk-added-text {
+@keyframes added-check { to { stroke-dashoffset: 0; } }
+@keyframes added-text {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .kiosk-added-check,
-  .kiosk-added-toast strong { animation: none; }
+  .added-bag,
+  .added-toast strong { animation: none; }
+  .added-bag-check { animation: none; stroke-dashoffset: 0; }
 }
 
 /* Kiosk order panel: totals and Review Order sit together at the bottom. */
@@ -3216,4 +3231,69 @@ h1, h2, .hub-card-title {
   .kiosk .featured-card { padding: 0.5rem; }
   .kiosk .featured-name { font-size: 1rem; }
   .kiosk .featured-note { font-size: 0.8rem; }
+}
+
+/* ---------- Kitchen: compact top and neater tickets ---------- */
+
+/* Header: title with small order counts beside it, sound toggle on the right. */
+.kitchen .kitchen-header { padding: 0.9rem 1.5rem; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.kitchen .kitchen-title { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; min-width: 0; }
+.kitchen .kitchen-header h1 { font-size: 1.9rem; line-height: 1.1; }
+.kitchen .kitchen-header .btn { min-height: 40px; padding: 0.4rem 1rem; font-size: 0.95rem; }
+.kitchen-stats { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.kitchen-stats li {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #58392F;
+  background: #FFFDF9;
+  border: 1px solid #E9CFC3;
+  border-radius: 999px;
+}
+.kitchen-stats strong { font-size: 1rem; }
+.kitchen-stats .kitchen-stat-new strong { color: #A2301F; }
+.kitchen-stats .kitchen-stat-progress strong { color: #8A5A12; }
+
+/* Tabs and filters: one tidy row, lined up with the tickets. */
+.kitchen .kitchen-toolbar { margin: 0; padding: 0.75rem 1.5rem 0; gap: 0.75rem; }
+.kitchen .kitchen-toolbar .kitchen-tabs { padding: 0; gap: 0.5rem; }
+.kitchen .kitchen-toolbar .kitchen-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 1rem;
+  font-size: 0.95rem;
+  box-shadow: none;
+}
+.kitchen .kitchen-toolbar .kitchen-tab-active,
+.kitchen .kitchen-toolbar .kitchen-tab-active:hover { color: #fff; background: #98634B; border-color: #98634B; box-shadow: none; }
+.kitchen .kitchen-toolbar .kitchen-tab-active .kitchen-tab-count { color: #98634B; background: #fff; }
+.kitchen .kitchen-toolbar .kitchen-controls { gap: 0.75rem; }
+.kitchen .kitchen-toolbar label { font-size: 0.9rem; }
+.kitchen .kitchen-toolbar select { min-height: 40px; padding: 0.35rem 0.75rem; font-size: 0.95rem; border-radius: 10px; }
+
+/* Tickets: less padding, smaller number, options on one line. */
+.kitchen .ticket-grid { padding: 1rem 1.5rem 1.5rem; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
+.kitchen .ticket { padding: 0.9rem 1rem 1rem; gap: 0.5rem; border-radius: 16px; border-top-width: 6px; box-shadow: 3px 3px 0 #F0D4C9; }
+.kitchen .ticket-header h2 { font-size: 1.6rem; line-height: 1; }
+.kitchen .timer { padding: 0.2rem 0.65rem; font-size: 0.95rem; }
+.kitchen .ticket-status { font-size: 0.78rem; }
+.kitchen .ticket-items { gap: 0.6rem; font-size: 1rem; }
+.kitchen .mods { margin: 0.15rem 0 0; padding: 0; font-size: 0.9rem; line-height: 1.4; }
+.kitchen .mods-toppings { list-style: none; color: #58392F; font-weight: 600; }
+.kitchen .ticket .btn { min-height: 42px; margin-top: 0.25rem; }
+
+@media (max-width: 700px) {
+  .kitchen .kitchen-header { padding: 0.75rem 1rem; }
+  .kitchen .kitchen-header h1 { font-size: 1.6rem; }
+  .kitchen .kitchen-toolbar { padding: 0.6rem 1rem 0; }
+  .kitchen .ticket-grid { padding: 0.75rem 1rem 1rem; }
+  /* Filter and sort side by side, each with its label above. */
+  .kitchen .kitchen-toolbar .kitchen-controls { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .kitchen .kitchen-toolbar .kitchen-filter,
+  .kitchen .kitchen-toolbar .kitchen-sort { display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; width: auto; margin: 0; text-align: left; }
+  .kitchen .kitchen-toolbar .kitchen-filter label,
+  .kitchen .kitchen-toolbar .kitchen-sort label { font-size: 0.8rem; text-align: left; }
+  .kitchen .kitchen-toolbar .kitchen-filter select,
+  .kitchen .kitchen-toolbar .kitchen-sort select { width: 100%; max-width: none; min-width: 0; }
 }

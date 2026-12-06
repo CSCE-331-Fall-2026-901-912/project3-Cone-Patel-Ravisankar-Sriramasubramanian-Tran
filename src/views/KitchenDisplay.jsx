@@ -147,40 +147,27 @@ async function toggleSound() {
   return (
     <div className="kitchen">
 
-<header className="kitchen-header">
-  <div>
-    <h1>Kitchen Display</h1>
-    <p>
-      {orders.length} open {orders.length === 1 ? "order" : "orders"}
-    </p>
-  </div>
-
-  <button
-    className="btn"
-    type="button"
-    onClick={toggleSound}
-    aria-pressed={soundEnabled}
-  >
-    {soundEnabled ? "🔔 Sound On" : "🔕 Enable Sound"}
-  </button>
-</header>
-
-      <section className="kitchen-summary" aria-label="Kitchen order summary">
-        <div className="kitchen-summary-card">
-          <span className="kitchen-summary-label">Total Open</span>
-          <strong className="kitchen-summary-value">{totalOpen}</strong>
+      {/* Title with the order counts beside it, and the sound toggle. */}
+      <header className="kitchen-header">
+        <div className="kitchen-title">
+          <h1>Kitchen Display</h1>
+          <ul className="kitchen-stats" aria-label="Kitchen order summary">
+            <li><strong>{totalOpen}</strong> open</li>
+            <li className="kitchen-stat-new"><strong>{newOrders}</strong> new</li>
+            <li className="kitchen-stat-progress"><strong>{inProgressOrders}</strong> in progress</li>
+          </ul>
         </div>
 
-        <div className="kitchen-summary-card">
-          <span className="kitchen-summary-label">New</span>
-          <strong className="kitchen-summary-value">{newOrders}</strong>
-        </div>
+        <button
+          className="btn"
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={soundEnabled}
+        >
+          {soundEnabled ? "🔔 Sound On" : "🔕 Enable Sound"}
+        </button>
+      </header>
 
-        <div className="kitchen-summary-card">
-          <span className="kitchen-summary-label">In Progress</span>
-          <strong className="kitchen-summary-value">{inProgressOrders}</strong>
-        </div>
-      </section>
       <div className="kitchen-toolbar">
         <nav className="kitchen-tabs" aria-label="Kitchen views">
           <button
@@ -273,7 +260,10 @@ async function toggleSound() {
 function Ticket({ order, now, setKitchenStatus }) {
   const seconds = Math.max(0, Math.floor((now - order.placedAt) / 1000));
   const minutes = Math.floor(seconds / 60);
-  const waitText = `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  // Minutes:seconds, or hours and minutes once an order has waited an hour.
+  const waitText = minutes >= 60
+    ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
+    : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
   const urgency = minutes >= 10 ? "late" : minutes >= 5 ? "warn" : "ok";
   const inProgress = order.status === "in-progress";
 
@@ -305,14 +295,15 @@ function Ticket({ order, now, setKitchenStatus }) {
             <strong>
               {item.quantity} × {item.name}
             </strong>
-            <ul className="mods">
-              <li>{item.size.label}</li>
-              <li>{item.sugar} sugar</li>
-              <li>{item.ice}</li>
-              {groupToppings(item.toppings).map((t) => (
-                <li key={t.name}>+ {t.count > 1 ? `${t.count}× ` : ""}{t.name}</li>
-              ))}
-            </ul>
+            {/* Size, sugar and ice on one line; each topping on its own line. */}
+            <p className="mods">{item.size.label} · {item.sugar} sugar · {item.ice}</p>
+            {item.toppings.length > 0 && (
+              <ul className="mods mods-toppings">
+                {groupToppings(item.toppings).map((t) => (
+                  <li key={t.name}>+ {t.count > 1 ? `${t.count}× ` : ""}{t.name}</li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>

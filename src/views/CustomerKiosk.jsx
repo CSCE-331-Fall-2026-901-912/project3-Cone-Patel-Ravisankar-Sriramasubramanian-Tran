@@ -21,14 +21,13 @@ import FeaturedDrinks from "../components/FeaturedDrinks.jsx";
 import { API_URL, fetchPopularDrinks } from "../data/api.js";
 import { FEATURED_TAB, STAFF_PICKS, buildFeaturedSections } from "../data/featuredDrinks.js";
 import VoiceAssistanceControls from "../components/VoiceAssistanceControls.jsx";
+import AddedToBag, { ADDED_TO_BAG_MS } from "../components/AddedToBag.jsx";
 import { useVoiceAssistance } from "../hooks/useVoiceAssistance.js";
 
 // Signed-in rewards customers are signed out after this much inactivity
 // (a warning shows first), so the next customer can't use their account.
 const IDLE_MS = 60 * 1000;
 const IDLE_WARNING_SECONDS = 15;
-// How long the "Added to bag" popup shows (matches its CSS animation).
-const ADDED_TOAST_MS = 1400;
 
 /** Greeting for the time of day on the kiosk's clock. */
 function greeting(hour = new Date().getHours()) {
@@ -807,7 +806,7 @@ export default function CustomerKiosk() {
   function showAddedToast() {
     clearTimeout(addedToastTimer.current);
     setAddedToast(Date.now());
-    addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TOAST_MS);
+    addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TO_BAG_MS);
   }
 
   function openCustomization(drink) {
@@ -1356,10 +1355,7 @@ export default function CustomerKiosk() {
       {/* Quick full-screen confirmation after adding a drink; it fades away on its
           own and doesn't block taps (the voice assistant announces the add separately). */}
       {addedToast && (
-        <div key={addedToast} className="kiosk-added-toast" aria-hidden="true">
-          <span className="kiosk-added-check">✓</span>
-          <strong>{t("Added to bag!")}</strong>
-        </div>
+        <AddedToBag key={addedToast} text={t("Added to bag!")} />
       )}
 
       {/* Phones and tablets only (see CSS): the order panel is at the bottom of

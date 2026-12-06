@@ -142,6 +142,9 @@ export default function CustomerKiosk() {
       "Your Order",
       "No drinks yet.",
       "Remove",
+      "Edit",
+      "Save Changes",
+      "updated.",
       "Subtotal",
       "Tax",
       "Total",
@@ -535,6 +538,7 @@ export default function CustomerKiosk() {
   }, []);
 
   const [customizing, setCustomizing] = useState(null); // drink being customized
+  const [editingLine, setEditingLine] = useState(null); // order line being edited, if any
   const [cart, setCart] = useState([]);
   const [reviewing, setReviewing] = useState(false); // showing the order review step
   const [confirmation, setConfirmation] = useState(null); // the placed order, shown after checkout
@@ -749,11 +753,27 @@ export default function CustomerKiosk() {
   function addToCart(item) {
     checkoutKeyRef.current = null;
     checkoutSignatureRef.current = null;
+    if (editingLine) {
+      // Editing: replace that line in place, keeping its spot in the order.
+      setCart((current) => current.map((line) =>
+        line.cartId === editingLine.cartId ? { ...item, cartId: line.cartId } : line));
+      voice.announceAfterRender(`${t(item.name)} ${t("updated.")}`);
+      cancelCustomization();
+      return;
+    }
     setCart((current) => [...current, { ...item, cartId: crypto.randomUUID() }]);
     voice.announceAfterRender(`${item.quantity} × ${t(item.name)} ${t("added to your order.")}`);
-    setCustomizing(null);
-    setQuizCustomization(null);
+    cancelCustomization();
     showAddedToast();
+  }
+
+  /** Reopens the customize popup for an order line, with its choices selected. */
+  function editLine(line) {
+    const drink = menu.find((d) => d.id === line.drinkId)
+      ?? { id: line.drinkId, name: line.name, price: line.basePrice, category: "" };
+    setQuizCustomization(null);
+    setEditingLine(line);
+    setCustomizing(drink);
   }
 
   /** Shows the full-screen "Added to bag" for a moment (a new add restarts it). */
@@ -787,6 +807,7 @@ export default function CustomerKiosk() {
 
   function cancelCustomization() {
     setCustomizing(null);
+    setEditingLine(null);
     setQuizCustomization(null);
   }
 
@@ -1225,7 +1246,8 @@ export default function CustomerKiosk() {
 
         </section>
 
-        <aside className="cart" aria-label={t("Your order")}>
+        {/* Right column: the rewards box, with the order panel below it. */}
+        <div className="kiosk-side">
           <RewardsPanel
             status={rewardsStatus}
             account={rewardsSession?.account ?? null}
@@ -1244,45 +1266,59 @@ export default function CustomerKiosk() {
           {rewardsNotice && (
             <p className="muted small" role="status">{t(rewardsNotice)}</p>
           )}
-          <h2 ref={cartHeadingRef} tabIndex={-1}>{t("Your Order")}</h2>
-          {cart.length === 0 ? (
-            <p className="muted">{t("No drinks yet.")}</p>
-          ) : (
-            <ul className="cart-list">
-              {cart.map((item) => (
-                <li key={item.cartId} className="cart-item">
-                  <div>
-                    <strong>
-                      {item.quantity} × {t(item.name)}
-                    </strong>
-                    <div className="muted small">{itemSummary(item, t)}</div>
-                  </div>
-                  <div className="cart-item-right">
-                    <span>{money(itemPrice(item))}</span>
-                    <button
-                      className="btn-link"
-                      onClick={() => removeFromCart(item.cartId)}
-                      aria-label={`${t("Remove")} ${t(item.name)}`}
-                    >
-                      {t("Remove")}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="cart-lines">
-            <div><span>{t("Subtotal")}</span><span>{money(subtotal)}</span></div>
-            <div><span>{t("Tax")}</span><span>{money(tax)}</span></div>
-          </div>
-          <div className="cart-total">
-            <span>{t("Total")}</span>
-            <span>{money(total)}</span>
-          </div>
-          <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={reviewOrder}>
-            {t("Review Order")}
-          </button>
-        </aside>
+          <aside className="cart" aria-label={t("Your order")}>
+            <h2 ref={cartHeadingRef} tabIndex={-1}>{t("Your Order")}</h2>
+            {cart.length === 0 ? (
+              <p className="muted">{t("No drinks yet.")}</p>
+            ) : (
+              <ul className="cart-list">
+                {cart.map((item) => (
+                  <li key={item.cartId} className="cart-item">
+                    <div>
+                      <strong>
+                        {item.quantity} × {t(item.name)}
+                      </strong>
+                      <div className="muted small">{itemSummary(item, t)}</div>
+                    </div>
+                    <div className="cart-item-right">
+                      <span>{money(itemPrice(item))}</span>
+                      <span className="cart-item-links">
+                        <button
+                          className="btn-link"
+                          onClick={() => editLine(item)}
+                          aria-label={`${t("Edit")} ${t(item.name)}`}
+                        >
+                          {t("Edit")}
+                        </button>
+                        <button
+                          className="btn-link"
+                          onClick={() => removeFromCart(item.cartId)}
+                          aria-label={`${t("Remove")} ${t(item.name)}`}
+                        >
+                          {t("Remove")}
+                        </button>
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* Totals and Review Order stay at the bottom while the drink list scrolls (desktop). */}
+            <div className="cart-footer">
+              <div className="cart-lines">
+                <div><span>{t("Subtotal")}</span><span>{money(subtotal)}</span></div>
+                <div><span>{t("Tax")}</span><span>{money(tax)}</span></div>
+              </div>
+              <div className="cart-total">
+                <span>{t("Total")}</span>
+                <span>{money(total)}</span>
+              </div>
+              <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={reviewOrder}>
+                {t("Review Order")}
+              </button>
+            </div>
+          </aside>
+        </div>
       </div>
 
       {/* Quick full-screen confirmation after adding a drink; it fades away on its
@@ -1310,7 +1346,9 @@ export default function CustomerKiosk() {
 
       {customizing && (
         <CustomizeDialog
+          key={editingLine?.cartId ?? customizing.id}
           drink={customizing}
+          editItem={editingLine}
           onAdd={addToCart}
           onCancel={cancelCustomization}
           onVoiceAnnounce={voice.announce}

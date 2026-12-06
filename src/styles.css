@@ -415,16 +415,25 @@ h1, h2, .hub-card-title {
 
 /* ---------- Boba Bliss decorative Portal Hub ---------- */
 
+/* Compact vertical spacing so the sign-in button sits nearer the middle of a laptop screen. */
 .hub {
   max-width: 1050px;
   margin: 0 auto;
-  padding: 4rem 2rem;
+  padding: 2.25rem 2rem 2rem;
   text-align: center;
 }
 
 .hub-heading {
   position: relative;
-  margin-bottom: 3rem;
+  margin-bottom: 2.5rem;
+}
+
+/* Desktop and tablet: "Choose a view to open." sits closer to the cards than
+   to the heading. Phones keep their own spacing (see the 650px block). */
+@media (min-width: 651px) {
+  .hub .hub-sub {
+    margin-bottom: 1rem;
+  }
 }
 
 .hub-eyebrow {
@@ -442,10 +451,12 @@ h1, h2, .hub-card-title {
   margin: 0.5rem 0;
 }
 
+/* One line: the text shrinks a little on narrow phones instead of wrapping. */
 .hub-tagline {
   font-family: Georgia, serif;
   font-style: italic;
-  font-size: 1.15rem;
+  font-size: min(1.15rem, 4.5vw);
+  white-space: nowrap;
   color: #8E5A4C;
 }
 
@@ -534,8 +545,40 @@ h1, h2, .hub-card-title {
 }
 
 @media (max-width: 650px) {
+  /* Phones: tighter spacing so the sign-in button is closer to the top. */
+  .hub {
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  .hub-heading {
+    margin-bottom: 1.75rem;
+  }
+
   .hub-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  /* Cards grow to fit their text instead of staying square. */
+  .hub-card {
+    aspect-ratio: auto;
+    min-height: 8.5rem;
+    gap: 0.4rem;
+  }
+
+  .hub-card::before {
+    font-size: 1.4rem;
+  }
+
+  .hub-card-title {
+    font-size: 1.2rem;
+  }
+
+  .hub .hub-footer-decoration {
+    margin-top: 1.75rem;
+    font-size: 1rem;
+    letter-spacing: 0.25rem;
+    white-space: nowrap;
   }
 
   .hub-sparkle {
@@ -544,7 +587,7 @@ h1, h2, .hub-card-title {
 }
 
 .hub-footer-decoration {
-  margin-top: 3rem;
+  margin-top: 2rem;
   color: #C78D7B;
   font-size: 1.4rem;
   letter-spacing: 0.4rem;

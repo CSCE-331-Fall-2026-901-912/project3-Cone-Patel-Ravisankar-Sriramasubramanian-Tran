@@ -55,11 +55,13 @@ export function uploadedImageUrl(id, imageVersion) {
 }
 
 /**
- * The photo to show for a drink: uploaded, then built-in, then null (placeholder).
- * @param {{ id: number, name: string, imageVersion?: number|null }} drink
+ * The photo to show for a drink: uploaded, then built-in (unless the manager
+ * removed it), then null (placeholder).
+ * @param {{ id: number, name: string, imageVersion?: number|null, imageHidden?: boolean }} drink
  * @returns {string|null}
  */
 export function drinkImageUrl(drink) {
   if (drink?.imageVersion) return uploadedImageUrl(drink.id, drink.imageVersion);
+  if (drink?.imageHidden) return null; // the manager removed the built-in photo
   return builtInDrinkImage(drink?.name);
 }

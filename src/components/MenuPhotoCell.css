@@ -119,6 +119,13 @@
   border-color: var(--late);
 }
 
+.menu-photo-restore { font-size: 0.85rem; }
+.menu-photo-restore:hover,
+.menu-photo-restore:focus-visible {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-photo-overlay { transition: none; }
 }

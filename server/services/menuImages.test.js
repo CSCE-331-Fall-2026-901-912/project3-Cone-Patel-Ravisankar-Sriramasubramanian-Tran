@@ -40,4 +40,18 @@ test("withImageVersions adds versions, and the menu still loads if photos can't 
   t.mock.method(console, "error", () => {});
   const broken = { query: async () => { throw new Error('relation "menu_image" does not exist'); } };
   assert.deepEqual((await withImageVersions(rows, broken)).map((row) => row.image_version), [null, null]);
+  assert.deepEqual((await withImageVersions(rows, broken)).map((row) => row.image_hidden), [false, false]);
+});
+
+test("withImageVersions marks drinks whose built-in photo was removed, once that table exists", async () => {
+  const rows = [{ menu_id: 1, item_name: "A" }, { menu_id: 2, item_name: "B" }];
+  const client = (tableExists) => ({
+    query: async (sql) => {
+      if (sql.includes("to_regclass")) return { rows: [{ ready: tableExists }] };
+      if (sql.includes("menu_image_hidden")) return { rows: [{ menu_id: 1 }] };
+      return { rows: [] }; // no uploaded photos
+    },
+  });
+  assert.deepEqual((await withImageVersions(rows, client(true))).map((row) => row.image_hidden), [true, false]);
+  assert.deepEqual((await withImageVersions(rows, client(false))).map((row) => row.image_hidden), [false, false]);
 });

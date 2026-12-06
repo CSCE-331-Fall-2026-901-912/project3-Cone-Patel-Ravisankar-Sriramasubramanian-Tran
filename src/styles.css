@@ -922,6 +922,18 @@ h1, h2, .hub-card-title {
 }
 /* Manager Inventory search and filtering */
 
+/* Menu table: Available checkbox and the Edit / Recipe / Remove buttons on one line. */
+.menu-available { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; cursor: pointer; }
+.menu-available input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.manager .row-actions.menu-row-actions { flex-wrap: nowrap; gap: 0.35rem; }
+.manager .row-actions.menu-row-actions .btn-small { min-height: 30px; padding: 0.2rem 0.6rem; font-size: 0.85rem; white-space: nowrap; }
+@media (max-width: 1200px) {
+  .manager .menu-table th,
+  .manager .menu-table td { padding-left: 0.55rem; padding-right: 0.55rem; }
+  .manager .row-actions.menu-row-actions { gap: 0.25rem; }
+  .manager .row-actions.menu-row-actions .btn-small { padding: 0.15rem 0.45rem; font-size: 0.8rem; }
+}
+
 /* Inventory "Add an item": all fields on one row on wide screens, two per row on phones. */
 .manager .inline-form.inventory-add-form {
   display: grid;

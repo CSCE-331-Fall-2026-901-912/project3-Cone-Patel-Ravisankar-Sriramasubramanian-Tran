@@ -474,21 +474,6 @@ h1, h2, .hub-card-title {
   letter-spacing: 0.08em;
 }
 
-.hub-sparkle {
-  position: absolute;
-  top: 25%;
-  font-size: 2.5rem;
-  color: #D9968E;
-}
-
-.hub-sparkle:first-child {
-  left: 12%;
-}
-
-.hub-sparkle:last-child {
-  right: 12%;
-}
-
 /* Four equal cards in one row */
 
 .hub-grid {
@@ -579,10 +564,6 @@ h1, h2, .hub-card-title {
     font-size: 1rem;
     letter-spacing: 0.25rem;
     white-space: nowrap;
-  }
-
-  .hub-sparkle {
-    display: none;
   }
 }
 
@@ -903,6 +884,25 @@ h1, h2, .hub-card-title {
 .manager .data-table tbody tr:hover {
   background: #FFF8F1;
 }
+
+/* Shifts: a slim date row above each day's shifts. */
+.manager .shift-table .shift-day-row th {
+  padding: 0.35rem 1rem;
+  background: #FFF4EC;
+  color: #98634B;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  border-top: 2px solid #E9CFC3;
+}
+.manager .shift-table .shift-day-row:hover { background: none; }
+.shift-day-summary {
+  margin-left: 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.manager .shift-table .status { font-size: 0.8rem; }
 
 /* Responsive layout */
 @media (max-width: 850px) {
@@ -1332,11 +1332,19 @@ h1, h2, .hub-card-title {
   color: #58392F;
 }
 
+.cashier .cart-item-edit,
 .cashier .cart-item-remove {
   flex: 0 0 auto;
   text-decoration: none;
 }
 
+/* Edit and Remove sit together on the right. */
+.cashier .cart-item-edit {
+  margin-left: auto;
+  margin-right: -0.5rem;
+}
+
+.cashier .cart-item-edit:hover,
 .cashier .cart-item-remove:hover {
   text-decoration: underline;
 }
@@ -2768,10 +2776,18 @@ h1, h2, .hub-card-title {
   font-size: 0.75rem; color: var(--text); background: var(--bg); border: 0; border-radius: 50%; cursor: pointer;
 }
 .search-clear:hover { color: var(--primary-text); background: var(--primary); }
+/* Category buttons scroll sideways; the thin scrollbar sits in its own gap below them. */
 .cashier-jump {
   flex: 1; min-width: 0; display: flex; gap: 0.5rem; overflow-x: auto;
-  padding: 2px; /* room for focus rings */
+  padding: 2px 2px 10px; /* room for focus rings and the scrollbar */
+  margin-bottom: -8px; /* keeps the toolbar height the same */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
+.cashier-jump::-webkit-scrollbar { height: 6px; }
+.cashier-jump::-webkit-scrollbar-track { background: transparent; }
+.cashier-jump::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+.cashier-jump::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 .cashier-jump-btn {
   flex: none; min-height: 40px; padding: 0.4rem 1rem;
   font: inherit; font-weight: 600; color: var(--text); white-space: nowrap;
@@ -2801,6 +2817,45 @@ h1, h2, .hub-card-title {
 }
 .kiosk .kiosk-toolbar .tab { min-height: 48px; padding: 0.5rem 1.2rem; }
 .kiosk .kiosk-search-count { margin: 0.75rem 2rem 0; }
+
+/* Kiosk: a slimmer header, then weather and the drink quiz side by side. */
+.kiosk .kiosk-header { padding: 1rem 2rem; }
+.kiosk .kiosk-header h1 { font-size: 2.5rem; line-height: 1.1; }
+.kiosk .kiosk-header .kiosk-language { top: 50%; transform: translateY(-50%); }
+.kiosk .kiosk-toolbar .kiosk-search { flex-basis: 19.5rem; }
+.kiosk-top-row {
+  display: flex; align-items: stretch; gap: 1rem;
+  margin: 1rem 1.5rem 0;
+}
+.kiosk-top-row .weather-banner {
+  flex: 0 1 24rem; margin: 0;
+  align-content: center;
+  border-radius: 20px;
+}
+.kiosk-top-row .weather-banner-suggestion { width: 100%; margin-left: 0; font-weight: 600; }
+.kiosk-top-row .kiosk-quiz-promo {
+  flex: 1 1 0; margin: 0;
+  flex-direction: row; justify-content: space-between; gap: 1rem;
+  padding: 0.85rem 1.25rem;
+  text-align: left;
+}
+.kiosk-top-row .kiosk-quiz-promo h2 { font-size: 1.3rem; }
+.kiosk-top-row .kiosk-quiz-promo p { margin-top: 0.2rem; font-size: 0.95rem; }
+.kiosk-top-row .kiosk-quiz-promo .btn { flex: none; min-height: 46px; }
+@media (max-width: 1100px) {
+  .kiosk .kiosk-header { padding-top: 4.75rem; }
+  /* In line with the voice buttons above the title. */
+  .kiosk .kiosk-header .kiosk-language { top: 20px; transform: none; }
+  .kiosk-top-row .kiosk-quiz-promo { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+}
+@media (max-width: 700px) {
+  .kiosk-top-row { flex-direction: column; margin: 0.75rem 1rem 0; gap: 0.75rem; }
+  .kiosk-top-row .weather-banner { flex: none; }
+}
+@media (max-width: 600px) {
+  .kiosk .kiosk-header .kiosk-language { transform: none; margin-top: 0.5rem; }
+  .kiosk .kiosk-header h1 { font-size: 2.1rem; }
+}
 
 /* ---------- Phones and tablets ---------- */
 

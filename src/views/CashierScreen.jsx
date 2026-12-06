@@ -51,6 +51,8 @@ export default function CashierScreen() {
 
   const [employeeId, setEmployeeId] = useState("");
   const [customizing, setCustomizing] = useState(null);
+  // Order line being edited in the customize dialog (null when adding a new drink).
+  const [editingLine, setEditingLine] = useState(null);
   const [cart, setCart] = useState([]);
   const [search, setSearch] = useState("");
   const [pendingPayment, setPendingPayment] = useState(null);
@@ -225,8 +227,26 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
   function addToCart(item) {
     checkoutKeyRef.current = null;
     checkoutSignatureRef.current = null;
-    setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
+    if (editingLine) {
+      // Editing: replace that line in place, keeping its spot in the order.
+      setCart(cart.map((line) => (line.cartId === editingLine.cartId ? { ...item, cartId: line.cartId } : line)));
+    } else {
+      setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
+    }
+    closeCustomize();
+  }
+
+  function closeCustomize() {
     setCustomizing(null);
+    setEditingLine(null);
+  }
+
+  /** Reopens the customize dialog for an order line, with its choices selected. */
+  function editLine(line) {
+    const drink = menu.find((d) => d.id === line.drinkId)
+      ?? { id: line.drinkId, name: line.name, price: line.basePrice, category: "" };
+    setEditingLine(line);
+    setCustomizing(drink);
   }
 
   function changeQuantity(cartId, amount) {
@@ -398,6 +418,14 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
                     </div>
                     <button
                       type="button"
+                      className="btn-link cart-item-edit"
+                      onClick={() => editLine(item)}
+                      aria-label={`Edit ${item.name}`}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       className="btn-link cart-item-remove"
                       onClick={() => {
                         checkoutKeyRef.current = null;
@@ -480,7 +508,16 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           )}
         </div>
       )}
-      {customizing && <CustomizeDialog drink={customizing} showPhoto onAdd={addToCart} onCancel={() => setCustomizing(null)} />}
+      {customizing && (
+        <CustomizeDialog
+          key={editingLine?.cartId ?? customizing.id}
+          drink={customizing}
+          showPhoto
+          editItem={editingLine}
+          onAdd={addToCart}
+          onCancel={closeCustomize}
+        />
+      )}
       {receipt && <Receipt order={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

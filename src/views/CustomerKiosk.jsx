@@ -78,7 +78,6 @@ export default function CustomerKiosk() {
     // All text we want to translate.
     const texts = [
       // Header and search
-      "Tap a drink to customize it",
       FEATURED_TAB,
       "Staff Picks",
       "Hand-picked by our team",
@@ -1036,7 +1035,6 @@ export default function CustomerKiosk() {
       {voiceControls}
       <header className="kiosk-header">
         <h1>{SHOP_NAME}</h1>
-        <p>{t("Tap a drink to customize it")}</p>
 
         <div className="kiosk-language">
           <label className="kiosk-language-label" htmlFor="kiosk-language-select">
@@ -1069,24 +1067,27 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      <WeatherBanner t={t} />
+      {/* Weather and the drink quiz side by side (stacked on phones). */}
+      <div className="kiosk-top-row">
+        <WeatherBanner t={t} />
 
-      <section className="kiosk-quiz-promo" aria-labelledby="kiosk-quiz-title">
-        <div>
-          <h2 id="kiosk-quiz-title">{t("Need a little inspiration?")}</h2>
-          <p>{t("Answer 4 quick questions to discover your perfect boba match!")}</p>
-        </div>
-        <button
-          ref={quizButtonRef}
-          type="button"
-          className="btn btn-primary"
-          disabled={loading || Boolean(menuError) || menu.length === 0}
-          onClick={() => setQuizOpen(true)}
-        >
-          <span aria-hidden="true">🧋 </span>
-          {t("Find Your Perfect Drink")}
-        </button>
-      </section>
+        <section className="kiosk-quiz-promo" aria-labelledby="kiosk-quiz-title">
+          <div>
+            <h2 id="kiosk-quiz-title">{t("Need a little inspiration?")}</h2>
+            <p>{t("Answer 4 quick questions to discover your perfect boba match!")}</p>
+          </div>
+          <button
+            ref={quizButtonRef}
+            type="button"
+            className="btn btn-primary"
+            disabled={loading || Boolean(menuError) || menu.length === 0}
+            onClick={() => setQuizOpen(true)}
+          >
+            <span aria-hidden="true">🧋 </span>
+            {t("Find Your Perfect Drink")}
+          </button>
+        </section>
+      </div>
       {!loading && !menuError && menu.length === 0 && (
         <p className="muted" role="status">
           {t("No drinks are currently available for recommendations.")}

@@ -84,7 +84,6 @@ export default function PortalHub() {
       <h1>{SHOP_NAME}</h1>
       <p className="hub-tagline">The best boba heaven in College Station</p>
       <p className="hub-team">by Squad 33 - The Actors</p>
-      <span className="hub-sparkle">✳</span>
 
     </div>
       <p className="hub-sub">Choose a view to open.</p>

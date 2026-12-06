@@ -1143,7 +1143,7 @@ export default function CustomerKiosk() {
 
       {/* Welcome strip: greeting, weather tip, then a line with a link to the drink quiz. */}
       <div className="kiosk-welcome">
-        <p className="kiosk-greeting">{t(greeting())}</p>
+        <h2 className="kiosk-greeting">{t(greeting())}</h2>
         <WeatherBanner t={t} />
         <p className="kiosk-quiz-line">
           <span aria-hidden="true" className="kiosk-quiz-icon">🧋</span>

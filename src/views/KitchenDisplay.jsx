@@ -126,17 +126,9 @@ async function toggleSound() {
     const aTime = new Date(a.placedAt).getTime();
     const bTime = new Date(b.placedAt).getTime();
 
-    switch (sortBy) {
-      case "newest":
-        return bTime - aTime;
-
-      case "oldest":
-        return aTime - bTime;
-
-      case "longest":
-      default:
-        return aTime - bTime;
-    }
+    return sortBy === "newest"
+      ? bTime - aTime
+      : aTime - bTime;
   });
 
   useEffect(() => {
@@ -218,8 +210,7 @@ async function toggleSound() {
                 onChange={(e) => setSortBy(e.target.value)}
               >
                 <option value="longest">Longest Waiting Time</option>
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
+                <option value="newest">Shortest Waiting Time</option>
               </select>
             </div>
           </div>

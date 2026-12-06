@@ -57,7 +57,6 @@ function FeaturedRow({ id, title, subtitle, entries, imageForDrink, onChooseDrin
                 type="button"
                 className="featured-card"
                 onClick={() => onChooseDrink(drink)}
-                aria-label={`${t(drink.name)}, ${money(drink.price)}${badge ? `, ${t("Customer Favorites")} ${badge}` : ""}`}
               >
                 {badge && <span className="featured-badge" aria-hidden="true">{badge}</span>}
                 <span className="featured-image">

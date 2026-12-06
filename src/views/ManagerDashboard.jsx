@@ -1290,7 +1290,7 @@ function MenuTab() {
                           </button>
                           <button
                             type="button"
-                            className="btn btn-small"
+                            className="btn btn-small btn-remove"
                             onClick={() => setRemoving(d)}
                             disabled={saving || (inUse && !d.available)}
                             title={inUse && !d.available ? "Already hidden. It's kept for order history." : undefined}

@@ -43,7 +43,6 @@ export default function CashierScreen() {
     fetchEmployees()
       .then((list) => {
         setEmployees(list);
-        setEmployeeId((current) => current || list[0]?.id || "");
       })
       .catch((err) => setEmployeeError(err.message));
   }, []);
@@ -301,6 +300,8 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           <label className="employee-select">
             Employee
             <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              {/* Nobody is picked until they choose their name; the shift starts at Clock in. */}
+              <option value="">Select your name</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}

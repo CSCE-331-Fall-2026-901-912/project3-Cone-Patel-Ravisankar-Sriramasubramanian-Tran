@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { pool } from "../db.js";
 
 /**
@@ -57,9 +57,12 @@ router.post("/clock-in", async (req, res) => {
   }
 });
 
-// POST /api/shifts/clock-out { employeeId } -> { shift }, 404 if not clocked in
-router.post("/clock-out", async (req, res) => {
-  const { employeeId } = req.body;
+// POST /api/shifts/clock-out { employeeId } -> { shift }, 404 if not clocked in.
+// Also accepts a form body (employeeId=5): the Cashier screen sends that with
+// navigator.sendBeacon when it closes, since a closing page can't send JSON
+// across origins.
+router.post("/clock-out", express.urlencoded({ extended: false }), async (req, res) => {
+  const employeeId = Number(req.body?.employeeId);
   if (!employeeId) return res.status(400).json({ error: "employeeId is required" });
   try {
     const result = await pool.query(

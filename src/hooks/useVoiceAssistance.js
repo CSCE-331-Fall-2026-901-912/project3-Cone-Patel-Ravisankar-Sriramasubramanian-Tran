@@ -303,7 +303,7 @@ export function useVoiceAssistance({ language, t }) {
       translate("Voice assistance is on."),
       translate("Use Tab and Shift+Tab to move between controls."),
       translate("Press Enter or Space to activate a control."),
-      translate("Press Alt+Shift+R or choose Read Current Screen to hear the current screen."),
+      translate("Press Alt+Shift+R or choose Read screen to hear the current screen."),
     ].join(" ");
   }, []);
 

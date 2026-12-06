@@ -27,6 +27,8 @@ import { useVoiceAssistance } from "../hooks/useVoiceAssistance.js";
 // (a warning shows first), so the next customer can't use their account.
 const IDLE_MS = 60 * 1000;
 const IDLE_WARNING_SECONDS = 15;
+// How long the "Added to bag" popup shows (matches its CSS animation).
+const ADDED_TOAST_MS = 1400;
 
 /**
  * Customer self-service kiosk: browse and search the menu, customize drinks,
@@ -43,6 +45,10 @@ export default function CustomerKiosk() {
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
   const [popular, setPopular] = useState([]); // best sellers for the front page
+  // Brief "Added to bag" popup after a drink is added: { key, name, quantity, image }.
+  const [addedToast, setAddedToast] = useState(null);
+  const addedToastTimer = useRef(null);
+  useEffect(() => () => clearTimeout(addedToastTimer.current), []);
 
   const categories = sortCategories(new Set(menu.map((drink) => drink.category)));
 
@@ -78,6 +84,8 @@ export default function CustomerKiosk() {
     // All text we want to translate.
     const texts = [
       // Header and search
+      "Self-service ordering",
+      "Added to bag",
       FEATURED_TAB,
       "Staff Picks",
       "Hand-picked by our team",
@@ -91,13 +99,13 @@ export default function CustomerKiosk() {
       "Find Your Perfect Drink",
       "Language:",
       "Accessibility controls",
-      "Voice Assistance",
-      "Read Current Screen",
+      "Voice guide",
+      "Read screen",
       "Voice assistance is unavailable in this browser.",
       "Voice assistance is on.",
       "Use Tab and Shift+Tab to move between controls.",
       "Press Enter or Space to activate a control.",
-      "Press Alt+Shift+R or choose Read Current Screen to hear the current screen.",
+      "Press Alt+Shift+R or choose Read screen to hear the current screen.",
       "Dialog opened",
       "Dialog closed",
       "Customize",
@@ -735,6 +743,15 @@ export default function CustomerKiosk() {
     voice.announceAfterRender(`${item.quantity} × ${t(item.name)} ${t("added to your order.")}`);
     setCustomizing(null);
     setQuizCustomization(null);
+    showAddedToast(item);
+  }
+
+  /** Shows the "Added to bag" popup for a moment (a new add restarts it). */
+  function showAddedToast(item) {
+    const drink = menu.find((d) => d.id === item.drinkId);
+    clearTimeout(addedToastTimer.current);
+    setAddedToast({ key: Date.now(), name: item.name, quantity: item.quantity, image: drink ? drinkImageUrl(drink) : null });
+    addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TOAST_MS);
   }
 
   function openCustomization(drink) {
@@ -1035,6 +1052,7 @@ export default function CustomerKiosk() {
       {voiceControls}
       <header className="kiosk-header">
         <h1>{SHOP_NAME}</h1>
+        <p className="kiosk-tagline">{t("Self-service ordering")}</p>
 
         <div className="kiosk-language">
           <label className="kiosk-language-label" htmlFor="kiosk-language-select">
@@ -1259,6 +1277,19 @@ export default function CustomerKiosk() {
           </button>
         </aside>
       </div>
+
+      {/* Quick confirmation after adding a drink; it fades away on its own and
+          doesn't block taps (the voice assistant announces the add separately). */}
+      {addedToast && (
+        <div key={addedToast.key} className="kiosk-added-toast" aria-hidden="true">
+          <span className="kiosk-added-check">✓</span>
+          {addedToast.image && <img src={addedToast.image} alt="" />}
+          <span className="kiosk-added-text">
+            <strong>{t("Added to bag")}</strong>
+            <span>{addedToast.quantity} × {t(addedToast.name)}</span>
+          </span>
+        </div>
+      )}
 
       {/* Phones and tablets only (see CSS): the order panel is at the bottom of
           the page there, so this bar keeps the order one tap away. */}

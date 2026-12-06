@@ -2820,11 +2820,137 @@ h1, h2, .hub-card-title {
 .kiosk .kiosk-toolbar .tab { min-height: 48px; padding: 0.5rem 1.2rem; }
 .kiosk .kiosk-search-count { margin: 0.75rem 2rem 0; }
 
-/* Kiosk: a slimmer header, then weather and the drink quiz side by side. */
-.kiosk .kiosk-header { padding: 1rem 2rem; }
+/* Kiosk: a slimmer header, then weather and the drink quiz side by side. The
+   voice pills (top left) and the language picker (top right) share one line. */
+.kiosk .kiosk-header { padding: 0.9rem 2rem 0.8rem; }
 .kiosk .kiosk-header h1 { font-size: 2.5rem; line-height: 1.1; }
-.kiosk .kiosk-header .kiosk-language { top: 50%; transform: translateY(-50%); }
-.kiosk .kiosk-toolbar .kiosk-search { flex-basis: 19.5rem; }
+.kiosk .kiosk-header .kiosk-tagline {
+  margin: 0.2rem 0 0;
+  color: #98634B;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.kiosk .kiosk-header .kiosk-language { top: 18px; right: 24px; }
+.kiosk .kiosk-language select {
+  min-height: 38px;
+  padding: 6px 12px;
+  color: #58392F;
+  border: 1px solid #d9b7a9;
+  border-radius: 999px;
+  background: #FFFDF9;
+}
+.voice-assistance-controls {
+  gap: 5px;
+  padding: 5px;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px #4b2b2018;
+}
+.voice-assistance-controls .btn {
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  border-radius: 999px;
+}
+.voice-assistance-read svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* "Added to bag": a small card that pops in at the centre, then fades away.
+   The 1.4s animation matches ADDED_TOAST_MS in CustomerKiosk.jsx. */
+.kiosk-added-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.85rem 1.4rem 0.85rem 0.9rem;
+  color: #58392F;
+  background: #FFFDF9;
+  border: 2px solid #E9CFC3;
+  border-radius: 20px;
+  box-shadow: 0 12px 32px #4b2b2030;
+  pointer-events: none;
+  animation: kiosk-added 1.4s ease forwards;
+}
+.kiosk-added-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: #fff;
+  font-weight: 800;
+  background: var(--success);
+  border-radius: 50%;
+  animation: kiosk-added-check 0.35s 0.1s ease-out backwards;
+}
+.kiosk-added-toast img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.kiosk-added-text { display: flex; flex-direction: column; min-width: 0; }
+.kiosk-added-text strong {
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 400;
+  color: #98634B;
+}
+.kiosk-added-text span { font-size: 0.95rem; overflow-wrap: anywhere; }
+@keyframes kiosk-added {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.98); }
+}
+@keyframes kiosk-added-check {
+  from { transform: scale(0.4); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-added-check { animation: none; }
+  @keyframes kiosk-added {
+    0%, 100% { opacity: 0; transform: translate(-50%, -50%); }
+    10%, 85% { opacity: 1; transform: translate(-50%, -50%); }
+  }
+}
+
+/* Desktop: the order panel stays in view and scrolls on its own, so the menu
+   and the order don't move together. Its drink list scrolls while the totals
+   and Review Order stay visible. The bottom gap clears the chat button. */
+@media (min-width: 901px) {
+  .kiosk .kiosk-body { padding-bottom: 5.5rem; }
+  .kiosk .cart {
+    top: 1rem;
+    max-height: calc(100vh - 7rem);
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .kiosk .cart > * { flex-shrink: 0; }
+  .kiosk .cart .cart-list {
+    flex: 1 1 auto;
+    flex-shrink: 1;
+    min-height: 5rem;
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+}
+.kiosk .kiosk-toolbar .kiosk-search { flex-basis: 20.5rem; }
 .kiosk-top-row {
   display: flex; align-items: stretch; gap: 1rem;
   margin: 1rem 1.5rem 0;
@@ -2845,9 +2971,7 @@ h1, h2, .hub-card-title {
 .kiosk-top-row .kiosk-quiz-promo p { margin-top: 0.2rem; font-size: 0.95rem; }
 .kiosk-top-row .kiosk-quiz-promo .btn { flex: none; min-height: 46px; }
 @media (max-width: 1100px) {
-  .kiosk .kiosk-header { padding-top: 4.75rem; }
-  /* In line with the voice buttons above the title. */
-  .kiosk .kiosk-header .kiosk-language { top: 20px; transform: none; }
+  .kiosk .kiosk-header { padding-top: 4.5rem; }
   .kiosk-top-row .kiosk-quiz-promo { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
 }
 @media (max-width: 700px) {
@@ -2855,7 +2979,8 @@ h1, h2, .hub-card-title {
   .kiosk-top-row .weather-banner { flex: none; }
 }
 @media (max-width: 600px) {
-  .kiosk .kiosk-header .kiosk-language { transform: none; margin-top: 0.5rem; }
+  .kiosk .kiosk-header .kiosk-language { margin-top: 0.5rem; }
+  .voice-assistance-controls .btn { padding: 6px 10px; font-size: 0.8rem; }
   .kiosk .kiosk-header h1 { font-size: 2.1rem; }
 }
 

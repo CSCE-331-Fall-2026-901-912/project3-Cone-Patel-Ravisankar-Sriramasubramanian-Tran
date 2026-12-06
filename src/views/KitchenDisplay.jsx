@@ -221,7 +221,9 @@ async function toggleSound() {
         <KitchenHistory />
       ) : filteredOrders.length === 0 ? (
         <p className="kitchen-empty">
-          No orders match the selected status.
+          {orders.length === 0
+            ? "All caught up! No active orders."
+            : "No orders match the selected status."}
         </p>
       ) : (
         <section className="ticket-grid" aria-label="Open orders" aria-live="polite">

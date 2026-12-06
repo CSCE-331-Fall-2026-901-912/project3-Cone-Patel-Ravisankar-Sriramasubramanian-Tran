@@ -237,32 +237,68 @@ async function readRecipe(client, id, schemaReady) {
     };
   }
 
+  const recipe = (await readRecipes(client, [id])).get(id);
+  return {
+    ...recipe,
+    legacyIngredients: legacy.rows.map((row) => ({
+      inventoryId: Number(row.inventory_id), name: row.item_name,
+      unit: row.unit, quantity: Number(row.quantity_used),
+    })),
+  };
+}
+
+/**
+ * Reads the size recipes, sugar/ice/topping mappings and review status of
+ * several drinks in three queries in total, instead of three per drink (the
+ * Inventory tab checks every drink, and each query is a trip to the database).
+ * Needs the recipe migration. Legacy menu_inventory rows aren't included.
+ * @param {import("pg").PoolClient | import("pg").Pool} client
+ * @param {number[]} ids menu_id values
+ * @returns {Promise<Map<number, object>>} menu_id -> { configured, verified,
+ *   estimated, estimateNote, sizes, customizations }
+ */
+async function readRecipes(client, ids) {
   const sizesResult = await client.query(
-    `SELECT mi.size_label, mi.inventory_id, i.item_name, i.unit, mi.quantity_used, mi.component_type
+    `SELECT mi.menu_id, mi.size_label, mi.inventory_id, i.item_name, i.unit, mi.quantity_used, mi.component_type
      FROM menu_inventory_size mi
      JOIN inventory i ON i.inventory_id = mi.inventory_id
-     WHERE mi.menu_id = $1
-     ORDER BY mi.size_label, mi.inventory_id`,
-    [id]
+     WHERE mi.menu_id = ANY($1::int[])
+     ORDER BY mi.menu_id, mi.size_label, mi.inventory_id`,
+    [ids]
   );
-  const sizes = RECIPE_SIZES.map((size) => ({
-    size,
-    ingredients: sizesResult.rows.filter((row) => row.size_label === size).map((row) => ({
-      inventoryId: Number(row.inventory_id), name: row.item_name,
-      unit: row.unit, quantity: Number(row.quantity_used), componentType: row.component_type,
-    })),
-  }));
   const customizationResult = await client.query(
-    `SELECT mci.size_label, mci.customization_type, mci.customization_value,
+    `SELECT mci.menu_id, mci.size_label, mci.customization_type, mci.customization_value,
             mci.inventory_id, i.item_name, i.unit, mci.quantity_used
      FROM menu_customization_inventory mci
      LEFT JOIN inventory i ON i.inventory_id = mci.inventory_id
-     WHERE mci.menu_id = $1
-     ORDER BY mci.size_label, mci.customization_type, mci.customization_value, mci.mapping_id`,
-    [id]
+     WHERE mci.menu_id = ANY($1::int[])
+     ORDER BY mci.menu_id, mci.size_label, mci.customization_type, mci.customization_value, mci.mapping_id`,
+    [ids]
   );
-  const grouped = new Map();
+  const statusResult = await client.query(
+    `SELECT menu_id, verified, estimated, estimate_note
+     FROM menu_recipe_status
+     WHERE menu_id = ANY($1::int[])`,
+    [ids]
+  );
+
+  const recipes = new Map(ids.map((id) => [id, {
+    configured: true,
+    verified: false,
+    estimated: false,
+    estimateNote: null,
+    sizes: RECIPE_SIZES.map((size) => ({ size, ingredients: [] })),
+    customizations: new Map(), // "size, type, value" -> mapping; made a list below
+  }]));
+  for (const row of sizesResult.rows) {
+    recipes.get(Number(row.menu_id))?.sizes.find((entry) => entry.size === row.size_label)?.ingredients.push({
+      inventoryId: Number(row.inventory_id), name: row.item_name,
+      unit: row.unit, quantity: Number(row.quantity_used), componentType: row.component_type,
+    });
+  }
   for (const row of customizationResult.rows) {
+    const grouped = recipes.get(Number(row.menu_id))?.customizations;
+    if (!grouped) continue;
     const key = `${row.size_label}\u0000${row.customization_type}\u0000${row.customization_value}`;
     if (!grouped.has(key)) {
       grouped.set(key, {
@@ -279,22 +315,15 @@ async function readRecipe(client, id, schemaReady) {
       quantity: Number(row.quantity_used),
     });
   }
-  const status = await client.query(
-    "SELECT verified, estimated, estimate_note FROM menu_recipe_status WHERE menu_id = $1",
-    [id]
-  );
-  return {
-    configured: true,
-    verified: status.rows[0]?.verified === true,
-    estimated: status.rows[0]?.estimated === true,
-    estimateNote: status.rows[0]?.estimate_note ?? null,
-    legacyIngredients: legacy.rows.map((row) => ({
-      inventoryId: Number(row.inventory_id), name: row.item_name,
-      unit: row.unit, quantity: Number(row.quantity_used),
-    })),
-    sizes,
-    customizations: [...grouped.values()],
-  };
+  for (const row of statusResult.rows) {
+    const recipe = recipes.get(Number(row.menu_id));
+    if (!recipe) continue;
+    recipe.verified = row.verified === true;
+    recipe.estimated = row.estimated === true;
+    recipe.estimateNote = row.estimate_note ?? null;
+  }
+  for (const recipe of recipes.values()) recipe.customizations = [...recipe.customizations.values()];
+  return recipes;
 }
 
 async function saveRecipe(client, id, recipe) {
@@ -470,9 +499,10 @@ async function saveRecipe(client, id, recipe) {
         const drinks = await client.query(
           "SELECT menu_id, item_name FROM menu ORDER BY menu_id FOR UPDATE"
         );
+        const recipes = await readRecipes(client, drinks.rows.map((drink) => Number(drink.menu_id)));
         const incomplete = [];
         for (const drink of drinks.rows) {
-          const record = await readRecipe(client, drink.menu_id, true);
+          const record = recipes.get(Number(drink.menu_id));
           let complete = false;
           try {
             complete = isCompleteRecipe(normalizeRecipe(record));
@@ -551,9 +581,10 @@ async function saveRecipe(client, id, recipe) {
          ORDER BY menu_id
          ${lockRows ? "FOR UPDATE" : ""}`
       );
+      const recipes = await readRecipes(client, drinks.rows.map((drink) => Number(drink.menu_id)));
       const incomplete = [];
       for (const drink of drinks.rows) {
-        const record = await readRecipe(client, drink.menu_id, true);
+        const record = recipes.get(Number(drink.menu_id));
         if (!record.verified || !isCompleteRecipe(normalizeRecipe(record))) {
           incomplete.push(drink.item_name);
         }

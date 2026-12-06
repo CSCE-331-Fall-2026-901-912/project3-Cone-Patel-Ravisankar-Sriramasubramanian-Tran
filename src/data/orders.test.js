@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { groupToppings, itemPrice } from "./orders.js";
 
-const boba = { name: "Boba", price: 0.75 };
+const boba = { name: "Tapioca Boba", price: 0.75 };
 const foam = { name: "Cheese Foam", price: 1 };
 
 test("groupToppings counts portions of each topping in first-seen order", () => {
   assert.deepEqual(groupToppings([boba, foam, boba]), [
-    { name: "Boba", price: 0.75, count: 2 },
+    { name: "Tapioca Boba", price: 0.75, count: 2 },
     { name: "Cheese Foam", price: 1, count: 1 },
   ]);
   assert.deepEqual(groupToppings([]), []);

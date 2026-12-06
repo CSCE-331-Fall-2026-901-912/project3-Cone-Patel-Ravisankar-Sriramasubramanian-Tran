@@ -1,5 +1,5 @@
 import { TAX_RATE } from "../../config/tax.js";
-import { MAX_TOPPING_PORTIONS, SIZES, TOPPINGS } from "../../config/customization.js";
+import { MAX_TOPPING_PORTIONS, RENAMED_TOPPINGS, SIZES, TOPPINGS } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -29,6 +29,8 @@ const cents = (value) => Math.round((Number(value) + Number.EPSILON) * 100);
 const dollars = (value) => (value / 100).toFixed(2);
 // Convert the shared customization configuration into integer cents for checkout.
 const TOPPING_PRICES = new Map(TOPPINGS.map(({ name, price }) => [name, cents(price)]));
+/** Price in dollars of a topping in a saved order, including renamed ones (0 if unknown). */
+const savedToppingPrice = (name) => (TOPPING_PRICES.get(RENAMED_TOPPINGS[name] ?? name) ?? 0) / 100;
 const SIZE_PRICES = new Map(SIZES.map(({ label, extra }) => [label, cents(extra)]));
 const COLD_ONLY_TOPPINGS = new Set(TOPPINGS.filter((t) => t.coldOnly).map((t) => t.name));
 
@@ -79,12 +81,12 @@ function parseToppings(value) {
     const parsed = JSON.parse(value);
     if (Array.isArray(parsed)) return parsed.map((entry) =>
       typeof entry === 'string'
-        ? { name: entry, price: (TOPPING_PRICES.get(entry) ?? 0) / 100 }
+        ? { name: entry, price: savedToppingPrice(entry) }
         : { name: entry.name, price: Number(entry.price || 0) }
     );
   } catch { /* Legacy records may store a plain-text topping list. */ }
   return String(value).split(',').map((name) => name.trim()).filter(Boolean)
-    .map((name) => ({ name, price: (TOPPING_PRICES.get(name) ?? 0) / 100 }));
+    .map((name) => ({ name, price: savedToppingPrice(name) }));
 }
 
 /**
@@ -256,7 +258,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       );
       if (!menuResult.rowCount) throw invalid('A menu item is no longer available');
       const names = toppings.map((t) => t.name);
-      // A topping is listed once per portion (["Boba", "Boba"] is a double).
+      // A topping is listed once per portion (two "Red Bean" entries is a double).
       const portions = new Map();
       for (const name of names) portions.set(name, (portions.get(name) || 0) + 1);
       if (names.some((n) => !TOPPING_PRICES.has(n)) ||

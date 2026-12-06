@@ -922,6 +922,52 @@ h1, h2, .hub-card-title {
 }
 /* Manager Inventory search and filtering */
 
+/* Manager sidebar stays in place while the page scrolls (phones use the top tab row instead). */
+@media (min-width: 851px) {
+  .manager .manager-nav {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    height: 100dvh;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+}
+
+/* Cashier customize dialog: small reference photo under the drink name. */
+.customize-thumb {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: 0.35rem 0 0.25rem;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* Menu search bar: one slim row with the drink count at the end, just above the table. */
+.manager .order-filters.menu-filters {
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 -0.6rem; /* the page puts 1.25rem between sections; this keeps the bar close to the table */
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.manager .menu-filters label { position: relative; }
+.manager .menu-filters input,
+.manager .menu-filters select { min-height: 36px; padding: 0.3rem 0.6rem; }
+.manager .menu-filters input { min-width: 15rem; }
+.manager .menu-filters .btn-small { min-height: 36px; }
+.menu-filters-count { margin: 0 0 0 auto; font-size: 0.9rem; }
+@media (max-width: 600px) {
+  .manager .order-filters.menu-filters { flex-direction: row; flex-wrap: wrap; }
+  .manager .menu-filters label:first-child { flex: 1 1 100%; }
+  .manager .menu-filters input { min-width: 0; width: 100%; }
+}
+
 /* Menu table: Available checkbox and the Edit / Recipe / Remove buttons on one line. */
 .menu-available { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; cursor: pointer; }
 .menu-available input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); cursor: pointer; }

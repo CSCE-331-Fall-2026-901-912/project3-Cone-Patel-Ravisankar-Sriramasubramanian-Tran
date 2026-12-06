@@ -1134,9 +1134,10 @@ function MenuTab() {
         </p>
       )}
 
-      <div className="order-filters">
+      {/* One slim bar right above the table: search, filter, refresh and the count. */}
+      <div className="order-filters menu-filters">
         <label>
-          Search menu
+          <span className="visually-hidden">Search menu</span>
           <input
             type="search"
             placeholder="Search by drink or category"
@@ -1145,21 +1146,20 @@ function MenuTab() {
           />
         </label>
         <label>
-          Show
+          <span className="visually-hidden">Show</span>
           <select value={showing} onChange={(e) => setShowing(e.target.value)}>
             <option value="all">All drinks</option>
             <option value="available">Available</option>
             <option value="unavailable">Unavailable</option>
           </select>
         </label>
-        <button type="button" className="btn" onClick={load} disabled={loading}>
-          {loading ? "Refreshing…" : "Refresh menu"}
+        <button type="button" className="btn btn-small" onClick={load} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh"}
         </button>
+        <p className="muted menu-filters-count" role="status">
+          Showing {filteredMenu.length} of {menu.length} drinks
+        </p>
       </div>
-
-      <p className="muted" role="status">
-        Showing {filteredMenu.length} of {menu.length} drinks
-      </p>
       {filteredMenu.length === 0 ? (
         <p className="muted">{menu.length ? "No drinks match your search." : "No drinks on the menu yet."}</p>
       ) : (

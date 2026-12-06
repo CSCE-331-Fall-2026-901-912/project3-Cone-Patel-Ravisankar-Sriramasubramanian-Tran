@@ -5,6 +5,7 @@ import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS, TOPPING_GROUPS } f
 import { MAX_TOPPING_PORTIONS } from "../../config/customization.js";
 import { groupToppings, itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
+import { drinkImageUrl } from "../data/drinkImages.js";
 
 /**
  * Size / sugar / ice / toppings / quantity picker, shared by the Kiosk and Cashier.
@@ -14,6 +15,7 @@ import { money } from "../data/store.js";
  *   with the customized line (without cartId).
  * @param {() => void} props.onCancel
  * @param {boolean} [props.compact] Smaller layout for the Cashier screen.
+ * @param {boolean} [props.showPhoto] Small photo of the drink under its name (Cashier).
  * @param {(text: string) => string} [props.t] Kiosk translator.
  * @param {string} [props.initialSugar] Preselected sugar level (from the quiz).
  * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
@@ -24,6 +26,7 @@ export default function CustomizeDialog({
   onAdd,
   onCancel,
   compact = false,
+  showPhoto = false,
   t = (text) => text,
   initialSugar = "100%",
   initialToppings = [],
@@ -45,6 +48,7 @@ export default function CustomizeDialog({
   useDialogFocus(dialogRef);
   useEscapeKey(onCancel);
 
+  const image = drinkImageUrl(drink);
   const iceLevels = iceLevelsForCategory(drink.category);
   const hot = ice === "Hot";
   // One entry per portion, in menu order (a double Boba is listed twice).
@@ -89,6 +93,8 @@ export default function CustomizeDialog({
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="customize-title">
       <div ref={dialogRef} className={`dialog ${compact ? "dialog-compact" : ""}`}>
         <h2 id="customize-title">{t(drink.name)}</h2>
+        {/* Cashier: a small photo under the name so the right drink is easy to confirm. */}
+        {showPhoto && image && <img className="customize-thumb" src={image} alt="" />}
 
         <OptionGroup label={t("Size")}>
           {SIZES.map((s) => (

@@ -479,7 +479,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           )}
         </div>
       )}
-      {customizing && <CustomizeDialog drink={customizing} onAdd={addToCart} onCancel={() => setCustomizing(null)} />}
+      {customizing && <CustomizeDialog drink={customizing} showPhoto onAdd={addToCart} onCancel={() => setCustomizing(null)} />}
       {receipt && <Receipt order={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );

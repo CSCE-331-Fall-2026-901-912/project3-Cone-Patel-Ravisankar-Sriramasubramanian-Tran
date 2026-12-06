@@ -133,7 +133,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
       {!readOnly && (
         <button
           type="button"
-          className="btn-link recipe-add"
+          className="btn btn-small recipe-add"
           disabled={disabled}
           onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
         >

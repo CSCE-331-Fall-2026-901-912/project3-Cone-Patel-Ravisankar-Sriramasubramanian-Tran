@@ -885,22 +885,24 @@ h1, h2, .hub-card-title {
   background: #FFF8F1;
 }
 
-/* Shifts: a slim date row above each day's shifts. */
-.manager .shift-table .shift-day-row th {
-  padding: 0.35rem 1rem;
+/* Shifts: the date is one merged cell spanning that day's shifts. */
+.manager .shift-table .shift-date {
+  vertical-align: top;
   background: #FFF4EC;
   color: #98634B;
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  border-top: 2px solid #E9CFC3;
-}
-.manager .shift-table .shift-day-row:hover { background: none; }
-.shift-day-summary {
-  margin-left: 0.75rem;
-  color: var(--muted);
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 700;
   text-transform: none;
   letter-spacing: 0;
+  border-right: 1px solid var(--border);
+}
+.manager .shift-table .shift-day + .shift-day tr:first-child > * { border-top: 2px solid #E9CFC3; }
+.shift-day-summary {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 .manager .shift-table .status { font-size: 0.8rem; }
 

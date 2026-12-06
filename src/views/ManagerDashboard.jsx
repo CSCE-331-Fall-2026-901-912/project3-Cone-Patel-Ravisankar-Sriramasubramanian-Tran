@@ -1531,24 +1531,23 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
   return (
     <>
       <section className="inventory-deduction-settings" aria-labelledby="inventory-deduction-title">
-        <h2 id="inventory-deduction-title">Automatic recipe deductions</h2>
-        {deductionError && <p role="alert">{deductionError}</p>}
-        {!deductionSettings ? (
-          <p role="status">Loading recipe deduction settings…</p>
-        ) : !deductionSettings.configured ? (
-          <p role="status">Off.</p>
-        ) : (
-          <>
-            <p role="status">
-              Deductions are {deductionSettings.enabled ? "on: each sale takes its ingredients out of stock" : "off"}.
-            </p>
-            {/* Drinks without a verified recipe can't be sold while deductions are on. */}
-            {!deductionSettings.ready && deductionSettings.incomplete.length > 0 && (
-              <p className="muted">
-                Needs a verified recipe: {deductionSettings.incomplete.slice(0, 5).join(", ")}
-                {deductionSettings.incomplete.length > 5 && `, and ${deductionSettings.incomplete.length - 5} more`}.
-              </p>
+        <div className="deduction-summary">
+          <div className="deduction-heading">
+            <h2 id="inventory-deduction-title">Automatic recipe deductions</h2>
+            {deductionSettings?.configured && (
+              <span className={`status ${deductionSettings.enabled ? "status-ok" : "status-low"}`}>
+                {deductionSettings.enabled ? "On" : "Off"}
+              </span>
             )}
+            <p className="muted" role="status">
+              {!deductionSettings
+                ? "Loading…"
+                : deductionSettings.enabled
+                  ? "Each sale takes its ingredients out of stock."
+                  : "Sales don't change stock."}
+            </p>
+          </div>
+          {deductionSettings?.configured && (
             <div className="row-actions deduction-actions">
               <button type="button" className="btn btn-small" onClick={onOpenMenu}>
                 Recipes in Menu
@@ -1575,9 +1574,17 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
                 {deductionSettings.enabled ? "Disable deductions" : "Enable deductions"}
               </button>
             </div>
-          </>
+          )}
+        </div>
+        {/* Drinks without a verified recipe can't be sold while deductions are on. */}
+        {deductionSettings?.configured && !deductionSettings.ready && deductionSettings.incomplete.length > 0 && (
+          <p className="deduction-note">
+            Needs a verified recipe: {deductionSettings.incomplete.slice(0, 5).join(", ")}
+            {deductionSettings.incomplete.length > 5 && `, and ${deductionSettings.incomplete.length - 5} more`}.
+          </p>
         )}
-        {bulkReviewMessage && <p role="status">{bulkReviewMessage}</p>}
+        {deductionError && <p className="deduction-note" role="alert">{deductionError}</p>}
+        {bulkReviewMessage && <p className="deduction-note" role="status">{bulkReviewMessage}</p>}
       </section>
       {bulkReviewOpen && deductionSettings?.configured && (
         <BulkRecipeReviewDialog
@@ -1590,7 +1597,7 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
           onConfirm={bulkVerifyRecipes}
         />
       )}
-      <form className="inline-form" onSubmit={submit} aria-label="Add inventory item">
+      <form className="inline-form inventory-add-form" onSubmit={submit} aria-label="Add inventory item">
         <h2>Add an item</h2>
         <label>
           Name

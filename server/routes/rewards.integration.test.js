@@ -95,7 +95,7 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
   const item = (drinkId, extra = {}) => ({
     drinkId, quantity: 1, size: { label: "Small", extra: 0 }, sugar: "100%", ice: "Regular Ice", toppings: [], ...extra,
   });
-  const boba = [{ name: "Boba", price: 0.75 }];
+  const boba = [{ name: "Tapioca Boba", price: 0.75 }];
   const EMAIL = "Jamie.Lee@Example.com";
   const STORED = "jamie.lee@example.com";
   const count = async (table) => Number((await pool.query(`SELECT COUNT(*) FROM ${table}`)).rows[0].count);
@@ -774,8 +774,8 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
   });
   await t.test("sizes and extra topping portions are priced on the server", async () => {
     const order = (items) => call("POST", "/pos/orders", { body: { source: "Kiosk", payment: "Card", items } });
-    // Medium (+$0.50) with a triple Boba (3 x $0.75), even if the kiosk sends wrong prices.
-    const triple = Array.from({ length: 3 }, () => ({ name: "Boba", price: 0 }));
+    // Medium (+$0.50) with a triple Tapioca Boba (3 x $0.75), even if the kiosk sends wrong prices.
+    const triple = Array.from({ length: 3 }, () => ({ name: "Tapioca Boba", price: 0 }));
     const ok = await order([item(1, { size: { label: "Medium", extra: 0 }, toppings: triple })]);
     assert.equal(ok.status, 201, JSON.stringify(ok.data));
     assert.equal(ok.data.subtotal, 7.75);
@@ -783,13 +783,22 @@ test("rewards integration (local database only)", { skip: !enabled && "set REWAR
     assert.equal(saved.items[0].toppings.length, 3);
     assert.equal(saved.subtotal, 7.75);
 
-    const four = Array.from({ length: 4 }, () => ({ name: "Boba", price: 0.75 }));
+    const four = Array.from({ length: 4 }, () => ({ name: "Tapioca Boba", price: 0.75 }));
     assert.equal((await order([item(1, { toppings: four })])).status, 400, "at most 3 of one topping");
     assert.equal((await order([item(1, { size: { label: "Regular", extra: 0 } })])).status, 400, "old size name is no longer offered");
 
     const pudding = [{ name: "Pudding", price: 0.75 }];
     assert.equal((await order([item(1, { ice: "Hot", toppings: pudding })])).status, 400, "no cold-only toppings in a hot drink");
-    assert.equal((await order([item(1, { ice: "Hot", toppings: boba })])).status, 201, "boba is fine hot");
+    assert.equal((await order([item(1, { ice: "Hot", toppings: boba })])).status, 400, "boba is cold only");
+    assert.equal((await order([item(1, { ice: "Hot", toppings: [{ name: "Salted Cheese Foam", price: 1 }] })])).status, 400);
+    const syrup = await order([item(1, { ice: "Hot", toppings: [{ name: "Brown Sugar Syrup", price: 0 }] })]);
+    assert.equal(syrup.status, 201, "brown sugar syrup is fine hot");
+    assert.equal(syrup.data.subtotal, 5.5);
+    assert.equal((await order([item(1, { toppings: [{ name: "Boba", price: 0.75 }] })])).status, 400, "old name isn't offered");
+    const legacy = await pool.query("INSERT INTO orders (menu_id, quantity, size, sugar_level, ice_level, toppings) VALUES (1, 1, 'Regular', '100%', 'Regular Ice', 'Boba') RETURNING order_id");
+    await pool.query("INSERT INTO sale (order_id, sale_time, total_amount) VALUES ($1, LOCALTIMESTAMP, NULL)", [legacy.rows[0].order_id]);
+    const legacyOrder = (await call("GET", "/pos/orders")).data.orders.find((o) => o.number === Number(legacy.rows[0].order_id));
+    assert.deepEqual(legacyOrder.items[0].toppings, [{ name: "Boba", price: 0.75 }], "older orders keep the old name and price");
     assert.equal((await order([item(1, { ice: "Hot", toppings: [{ name: "Cheese Foam", price: 1 }] })])).status, 400);
     const whipped = await order([item(1, { ice: "Hot", toppings: [{ name: "Whipped Cream", price: 0 }, { name: "Cinnamon Powder", price: 0 }] })]);
     assert.equal(whipped.status, 201, "whipped cream is fine hot");

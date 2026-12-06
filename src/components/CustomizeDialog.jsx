@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
-import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS } from "../data/menu.js";
+import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS, TOPPING_GROUPS } from "../data/menu.js";
 import { MAX_TOPPING_PORTIONS } from "../../config/customization.js";
 import { groupToppings, itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
@@ -115,68 +115,70 @@ export default function CustomizeDialog({
           ))}
         </OptionGroup>
 
-        <fieldset className="option-group">
-          <legend className="option-label">{t("Toppings (choose any)")}</legend>
-          <ul className="topping-list">
-            {TOPPINGS.map((topping) => {
-              const unavailable = hot && topping.coldOnly;
-              const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
-              const name = t(topping.name);
-              return (
-                <li
-                  key={topping.name}
-                  className={`topping-row${count ? " topping-row-selected" : ""}${unavailable ? " topping-row-off" : ""}`}
-                >
-                  {/* Tapping the name adds the topping, or takes it out completely. */}
-                  <button
-                    type="button"
-                    className="topping-row-name"
-                    aria-pressed={count > 0}
-                    disabled={unavailable}
-                    onClick={() => setToppingCount(topping, count ? 0 : 1)}
+        {TOPPING_GROUPS.map((group) => (
+          <fieldset key={group} className="option-group">
+            <legend className="option-label">{t(group)}</legend>
+            <ul className="topping-list">
+              {TOPPINGS.filter((topping) => topping.group === group).map((topping) => {
+                const unavailable = hot && topping.coldOnly;
+                const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
+                const name = t(topping.name);
+                return (
+                  <li
+                    key={topping.name}
+                    className={`topping-row${count ? " topping-row-selected" : ""}${unavailable ? " topping-row-off" : ""}`}
                   >
-                    <span className="topping-name">{name}</span>
-                    <span className="topping-price">
-                      {unavailable ? t("Cold drinks only") : `+${money(topping.price)}`}
-                    </span>
-                  </button>
-                  {!unavailable && (
-                    <span className="topping-stepper">
-                      {count > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            className="topping-step"
-                            aria-label={`${t("Remove one")} ${name}`}
-                            onClick={() => removePortion(topping, count)}
-                          >
-                            −
-                          </button>
-                          <span className="topping-count" aria-live="polite" aria-label={`${name}: ${count}`}>
-                            {count}
-                          </span>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        ref={(element) => { addButtons.current[topping.name] = element; }}
-                        className="topping-step"
-                        aria-label={`${t(count ? "Add another" : "Add")} ${name}`}
-                        disabled={count >= MAX_TOPPING_PORTIONS}
-                        onClick={() => setToppingCount(topping, count + 1)}
-                      >
-                        +
-                      </button>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="topping-note" role="status">
-            {removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
-          </p>
-        </fieldset>
+                    {/* Tapping the name adds the topping, or takes it out completely. */}
+                    <button
+                      type="button"
+                      className="topping-row-name"
+                      aria-pressed={count > 0}
+                      disabled={unavailable}
+                      onClick={() => setToppingCount(topping, count ? 0 : 1)}
+                    >
+                      <span className="topping-name">{name}</span>
+                      <span className="topping-price">
+                        {unavailable ? t("Cold drinks only") : `+${money(topping.price)}`}
+                      </span>
+                    </button>
+                    {!unavailable && (
+                      <span className="topping-stepper">
+                        {count > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              className="topping-step"
+                              aria-label={`${t("Remove one")} ${name}`}
+                              onClick={() => removePortion(topping, count)}
+                            >
+                              −
+                            </button>
+                            <span className="topping-count" aria-live="polite" aria-label={`${name}: ${count}`}>
+                              {count}
+                            </span>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          ref={(element) => { addButtons.current[topping.name] = element; }}
+                          className="topping-step"
+                          aria-label={`${t(count ? "Add another" : "Add")} ${name}`}
+                          disabled={count >= MAX_TOPPING_PORTIONS}
+                          onClick={() => setToppingCount(topping, count + 1)}
+                        >
+                          +
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+        ))}
+        <p className="topping-note" role="status">
+          {removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
+        </p>
 
         <div className="qty-row">
           <span className="option-label">{t("Quantity")}</span>

@@ -1,316 +1,191 @@
-import { ICE_LEVELS, SIZES, SUGAR_LEVELS, TOPPINGS } from "../../config/customization.js";
+import { useState } from "react";
+import {
+  CHOICE_GROUPS, NONE, SIZE_LABELS, blankAmounts, componentTypeFor, emptyRecipe, filled, toRecipe, toTable,
+} from "../data/recipeTable.js";
 
-const CUSTOMIZATION_TYPES = ["sugar", "ice", "topping"];
+export { emptyRecipe };
 
-function optionsFor(type) {
-  if (type === "sugar") return SUGAR_LEVELS;
-  if (type === "ice") return ICE_LEVELS;
-  return TOPPINGS.map(({ name }) => name);
-}
+/**
+ * Recipe table: what one drink of each size uses, then what each sugar, ice
+ * and topping choice adds. Edits the recipe, or shows it when readOnly.
+ * @param {object} props
+ * @param {{ sizes: object[], customizations: object[] }} props.value
+ * @param {{ id: number, name: string, unit: string }[]} props.inventory
+ * @param {(recipe: object) => void} [props.onChange]
+ * @param {boolean} [props.disabled]
+ * @param {boolean} [props.readOnly]
+ */
+export default function RecipeIngredientsEditor({ value, inventory, onChange = () => {}, disabled = false, readOnly = false }) {
+  const [editTable, setEditTable] = useState(() => toTable(value || emptyRecipe()));
+  const table = readOnly ? toTable(value || emptyRecipe()) : editTable;
 
-export function emptyRecipe() {
-  return {
-    sizes: SIZES.map(({ label: size }) => ({ size, ingredients: [] })),
-    customizations: [],
+  const findItem = (id) => inventory.find((item) => item.id === Number(id));
+  const itemName = (id) => findItem(id)?.name ?? `Item ${id}`;
+  const amountText = (row, size) => {
+    if (!filled(row.amounts[size])) return "—";
+    const amount = Number(row.amounts[size]).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return `${amount} ${findItem(row.inventoryId)?.unit ?? ""}`.trim();
   };
-}
 
-function selectedInventory(inventory, inventoryId) {
-  return inventory.find((item) => String(item.id) === String(inventoryId));
-}
-
-export default function RecipeIngredientsEditor({ value, inventory, onChange, disabled = false }) {
-  const recipe = value || emptyRecipe();
-
-  function updateSize(size, ingredients) {
-    onChange({
-      ...recipe,
-      sizes: recipe.sizes.map((entry) => entry.size === size ? { ...entry, ingredients } : entry),
+  function change(next) {
+    setEditTable(next);
+    onChange(toRecipe(next));
+  }
+  function setBaseRow(index, changes) {
+    change({ ...table, base: table.base.map((row, i) => (i === index ? { ...row, ...changes } : row)) });
+  }
+  function setChoiceRow(key, index, changes) {
+    change({
+      ...table,
+      choices: { ...table.choices, [key]: table.choices[key].map((row, i) => (i === index ? { ...row, ...changes } : row)) },
     });
   }
 
-  function updateMapping(index, changes) {
-    onChange({
-      ...recipe,
-      customizations: recipe.customizations.map((entry, current) =>
-        current === index ? { ...entry, ...changes } : entry
-      ),
-    });
-  }
-
-  function addMapping() {
-    const firstAvailable = SIZES.flatMap(({ label: size }) =>
-      CUSTOMIZATION_TYPES.flatMap((type) =>
-        optionsFor(type).map((value) => ({ size, type, value }))
-      )
-    ).find(({ size, type, value }) => !duplicateMapping(size, type, value));
-    if (!firstAvailable) return;
-    onChange({
-      ...recipe,
-      customizations: [...recipe.customizations, {
-        ...firstAvailable,
-        ingredients: [{ inventoryId: null, quantity: 0 }],
-      }],
-    });
-  }
-
-  function duplicateMapping(size, type, value, exceptIndex = -1) {
-    return recipe.customizations.some((entry, index) =>
-      index !== exceptIndex && entry.size === size && entry.type === type && entry.value === value
+  function itemSelect({ value: selected, label, onSelect, allowNone }) {
+    return (
+      <select
+        aria-label={label}
+        value={selected}
+        disabled={disabled}
+        onChange={(event) => {
+          const next = event.target.value;
+          onSelect(next === "" || next === NONE ? next : Number(next));
+        }}
+      >
+        <option value="">Not set</option>
+        {allowNone && <option value={NONE}>Nothing</option>}
+        {inventory.map((item) => (
+          <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+        ))}
+      </select>
     );
   }
 
-  return (
-    <section className="recipe-editor" aria-label="Recipe and Ingredients">
-      <h3>Recipe &amp; Ingredients</h3>
-      <p className="muted">
-        Pending proposal only: Small 0.75x, Medium 1x, and Large 1.25x for measured ingredients.
-        Count-based supplies are not scaled. Regular Cup for Small/Medium and Large Cup for Large
-        is also a proposal; confirm units and inventory IDs before entering quantities.
-      </p>
-      {recipe.sizes.map(({ size, ingredients }) => (
-        <fieldset className="option-group recipe-size-block" key={size}>
-          <legend className="option-label">{size} ingredients</legend>
-          {ingredients.map((ingredient, index) => {
-            const selected = selectedInventory(inventory, ingredient.inventoryId);
-            return (
-              <div className="recipe-ingredient-row" key={`${size}-${index}`}>
-                <label>
-                  Component
-                  <select
-                    value={ingredient.componentType || "ingredient"}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      const next = [...ingredients];
-                      next[index] = { ...ingredient, componentType: event.target.value };
-                      updateSize(size, next);
-                    }}
-                  >
-                    <option value="ingredient">Drink ingredient</option>
-                    <option value="cup">Cup</option>
-                    <option value="straw">Straw</option>
-                  </select>
-                </label>
-                <label>
-                  Inventory item
-                  <select
-                    value={ingredient.inventoryId ?? ""}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      const next = [...ingredients];
-                      next[index] = { ...ingredient, inventoryId: event.target.value ? Number(event.target.value) : null };
-                      updateSize(size, next);
-                    }}
-                    required
-                  >
-                    <option value="">Select inventory item</option>
-                    {inventory.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} — {item.unit} (ID {item.id})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Quantity ({selected?.unit || "unit"})
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={ingredient.quantity ?? ""}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      const next = [...ingredients];
-                      next[index] = { ...ingredient, quantity: event.target.value };
-                      updateSize(size, next);
-                    }}
-                    required
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={disabled}
-                  aria-label={`Remove ${selected?.name || "ingredient"} from ${size} recipe`}
-                  onClick={() => updateSize(size, ingredients.filter((_, current) => current !== index))}
-                >
-                  Remove
-                </button>
-              </div>
-            );
-          })}
-          <button
-            type="button"
-            className="btn"
-            disabled={disabled}
-            onClick={() => updateSize(size, [...ingredients, { inventoryId: null, quantity: "" }])}
-          >
-            Add {size} ingredient
-          </button>
-        </fieldset>
-      ))}
+  function amountCells(row, name, onAmount) {
+    const usesStock = row.inventoryId !== "" && row.inventoryId !== NONE;
+    return SIZE_LABELS.map((size) => (
+      <td key={size} className="recipe-amount">
+        {readOnly ? (usesStock ? amountText(row, size) : "—") : (
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            placeholder="—"
+            aria-label={`${size} amount of ${name}`}
+            value={row.amounts[size]}
+            disabled={disabled || !usesStock}
+            onChange={(event) => onAmount({ ...row.amounts, [size]: event.target.value })}
+          />
+        )}
+      </td>
+    ));
+  }
 
-      <fieldset className="option-group recipe-customizations">
-        <legend className="option-label">Sugar, ice, and topping mappings</legend>
-        <p className="muted">
-          Set the consumed inventory for each size and choice. Use a zero-quantity mapping only when no stock is consumed.
-        </p>
-        {recipe.customizations.map((mapping, mappingIndex) => (
-          <fieldset className="option-group recipe-mapping" key={`${mapping.size}-${mapping.type}-${mapping.value}`}>
-            <legend className="option-label">
-              {mapping.size} — {mapping.type}: {mapping.value}
-            </legend>
-            <div className="recipe-mapping-controls">
-              <label>
-                Size
-                <select
-                  value={mapping.size}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    if (!duplicateMapping(event.target.value, mapping.type, mapping.value, mappingIndex)) {
-                      updateMapping(mappingIndex, { size: event.target.value });
-                    }
-                  }}
-                >
-                  {SIZES.map(({ label }) => <option key={label} value={label}>{label}</option>)}
-                </select>
-              </label>
-              <label>
-                Customization
-                <select
-                  value={mapping.type}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    const type = event.target.value;
-                    const first = optionsFor(type).find((option) =>
-                      !duplicateMapping(mapping.size, type, option, mappingIndex)
-                    );
-                    if (first) {
-                      updateMapping(mappingIndex, {
-                        type, value: first,
-                        ingredients: [{ inventoryId: null, quantity: 0 }],
-                      });
-                    }
-                  }}
-                >
-                  {CUSTOMIZATION_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-                </select>
-              </label>
-              <label>
-                Choice
-                <select
-                  value={mapping.value}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    if (duplicateMapping(mapping.size, mapping.type, event.target.value, mappingIndex)) {
-                      return;
-                    } else {
-                      updateMapping(mappingIndex, { value: event.target.value });
-                    }
-                  }}
-                >
-                  {optionsFor(mapping.type).map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="btn"
-                disabled={disabled}
-                onClick={() => onChange({
-                  ...recipe,
-                  customizations: recipe.customizations.filter((_, index) => index !== mappingIndex),
-                })}
-              >
-                Remove mapping
-              </button>
-            </div>
-            {mapping.ingredients.map((ingredient, ingredientIndex) => {
-              const selected = selectedInventory(inventory, ingredient.inventoryId);
+  const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
+
+  return (
+    <div className="recipe-editor">
+      <div className="recipe-table-wrap">
+        <table className="recipe-table">
+          <caption>Each drink uses</caption>
+          {table.base.length > 0 && (
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                {sizeHeaders}
+                {!readOnly && <th scope="col"><span className="visually-hidden">Remove</span></th>}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {table.base.map((row, index) => {
+              const name = row.inventoryId === "" ? `ingredient ${index + 1}` : itemName(row.inventoryId);
               return (
-                <div className="recipe-ingredient-row" key={`${mappingIndex}-${ingredientIndex}`}>
-                  <label>
-                    Ingredient
-                    <select
-                      value={ingredient.inventoryId ?? (mapping.type === "topping" ? "" : "__none__")}
-                      disabled={disabled}
-                      onChange={(event) => {
-                        const ingredients = [...mapping.ingredients];
-                        const inventoryId = event.target.value === "__none__"
-                          ? null
-                          : event.target.value ? Number(event.target.value) : null;
-                        ingredients[ingredientIndex] = {
-                          ...ingredient,
-                          inventoryId,
-                          quantity: inventoryId === null ? 0 : "",
-                        };
-                        updateMapping(mappingIndex, { ingredients });
-                      }}
-                    >
-                      <option value="" disabled>Select inventory item</option>
-                      {mapping.type !== "topping" && (
-                        <option value="__none__">No stock consumption</option>
-                      )}
-                      {inventory.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} — {item.unit} (ID {item.id})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Quantity ({selected?.unit || "unit"})
-                    <input
-                      type="number"
-                      min={ingredient.inventoryId == null ? "0" : "0.01"}
-                      step="0.01"
-                      value={ingredient.quantity ?? ""}
-                      disabled={disabled || ingredient.inventoryId == null}
-                      onChange={(event) => {
-                        const ingredients = [...mapping.ingredients];
-                        ingredients[ingredientIndex] = { ...ingredient, quantity: event.target.value };
-                        updateMapping(mappingIndex, { ingredients });
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={disabled || mapping.ingredients.length === 1}
-                    aria-label={`Remove ${selected?.name || "zero-consumption"} mapping ingredient`}
-                    onClick={() => updateMapping(mappingIndex, {
-                      ingredients: mapping.ingredients.filter((_, index) => index !== ingredientIndex),
+                <tr key={index}>
+                  <th scope="row">
+                    {readOnly ? name : itemSelect({
+                      value: row.inventoryId,
+                      label: `Ingredient ${index + 1}`,
+                      onSelect: (id) => setBaseRow(index, { inventoryId: id, componentType: componentTypeFor(findItem(id)) }),
                     })}
-                  >
-                    Remove
-                  </button>
-                </div>
+                  </th>
+                  {amountCells(row, name, (amounts) => setBaseRow(index, { amounts }))}
+                  {!readOnly && (
+                    <td>
+                      <button
+                        type="button"
+                        className="recipe-remove"
+                        aria-label={`Remove ${name}`}
+                        disabled={disabled}
+                        onClick={() => change({ ...table, base: table.base.filter((_, i) => i !== index) })}
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  )}
+                </tr>
               );
             })}
-            <button
-              type="button"
-              className="btn"
-              disabled={disabled || mapping.ingredients.some((ingredient) => ingredient.inventoryId == null)}
-              onClick={() => updateMapping(mappingIndex, {
-                ingredients: [...mapping.ingredients, { inventoryId: null, quantity: 0 }],
-              })}
-            >
-              Add mapped ingredient
-            </button>
-          </fieldset>
-        ))}
+          </tbody>
+        </table>
+      </div>
+      {!readOnly && (
         <button
           type="button"
-          className="btn"
-          disabled={disabled || recipe.customizations.length >= SIZES.length * CUSTOMIZATION_TYPES.reduce(
-            (total, type) => total + optionsFor(type).length, 0
-          )}
-          onClick={addMapping}
+          className="btn-link recipe-add"
+          disabled={disabled}
+          onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
         >
-          Add customization mapping
+          + Add ingredient
         </button>
-      </fieldset>
-    </section>
+      )}
+
+      {CHOICE_GROUPS.map(({ type, title, values }) => {
+        const notSet = values.filter((value) =>
+          table.choices[`${type}:${value}`].every((row) => row.inventoryId === "")
+        ).length;
+        return (
+          <details key={type} className="recipe-choices">
+            <summary>
+              {title}
+              {notSet > 0 && <span className="recipe-not-set"> · {notSet} not set</span>}
+            </summary>
+            <div className="recipe-table-wrap">
+              <table className="recipe-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Choice</th>
+                    <th scope="col">Uses</th>
+                    {sizeHeaders}
+                  </tr>
+                </thead>
+                <tbody>
+                  {values.flatMap((value) => {
+                    const key = `${type}:${value}`;
+                    return table.choices[key].map((row, index) => (
+                      <tr key={`${key}:${index}`}>
+                        <th scope="row">{index === 0 ? value : ""}</th>
+                        <td>
+                          {readOnly
+                            ? (row.inventoryId === NONE ? "Nothing" : row.inventoryId === "" ? "Not set" : itemName(row.inventoryId))
+                            : itemSelect({
+                              value: row.inventoryId,
+                              label: `${title} ${value} uses`,
+                              allowNone: type !== "topping",
+                              onSelect: (id) => setChoiceRow(key, index, { inventoryId: id }),
+                            })}
+                        </td>
+                        {amountCells(row, value, (amounts) => setChoiceRow(key, index, { amounts }))}
+                      </tr>
+                    ));
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        );
+      })}
+    </div>
   );
 }

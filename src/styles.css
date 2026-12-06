@@ -2578,34 +2578,54 @@ h1, h2, .hub-card-title {
 }
 .menu-recipe-name:hover { text-decoration: underline; }
 .menu-recipe-name:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.recipe-editor { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+/* Recipe table: one row per item, an amount column per size. */
+.recipe-dialog { width: min(620px, 100%); }
 .menu-recipe-form-section { min-width: 0; }
-.recipe-size-block,
-.recipe-customizations { display: flex; flex-direction: column; gap: 0.6rem; }
-.recipe-editor label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; font-size: 0.95rem; }
-.recipe-editor input,
-.recipe-editor select {
-  min-height: 42px; padding: 0.4rem 0.6rem; border: 2px solid var(--border);
-  border-radius: 8px; font: inherit; background: #fff;
+.menu-recipe-form-section > summary,
+.recipe-choices > summary { cursor: pointer; font-weight: 700; padding: 0.35rem 0; }
+.menu-recipe-form-section[open] > summary { margin-bottom: 0.5rem; }
+.recipe-editor { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.recipe-table-wrap { overflow-x: auto; }
+.recipe-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.recipe-table caption { text-align: left; font-weight: 700; padding-bottom: 0.3rem; }
+.recipe-table th,
+.recipe-table td { padding: 0.25rem 0.3rem; text-align: left; vertical-align: middle; border-top: 1px solid var(--border); }
+.recipe-table thead th { border-top: 0; color: var(--muted); font-size: 0.8rem; font-weight: 700; }
+.recipe-table tbody th { font-weight: 600; }
+.recipe-table .recipe-amount { width: 4.75rem; text-align: right; white-space: nowrap; }
+.recipe-table select,
+.recipe-table input {
+  width: 100%; min-width: 0; box-sizing: border-box; min-height: 34px;
+  padding: 0.2rem 0.4rem; border: 1px solid var(--border); border-radius: 6px; font: inherit; background: #fff;
 }
-.recipe-ingredient-row,
-.recipe-mapping-controls {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.6fr) auto;
-  align-items: end; gap: 0.6rem;
+.recipe-table select { min-width: 8.5rem; }
+.recipe-table input { min-width: 3.25rem; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+.recipe-table input::-webkit-inner-spin-button,
+.recipe-table input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.recipe-table input:disabled { background: transparent; border-color: transparent; }
+.recipe-remove {
+  width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); cursor: pointer; font-size: 0.9rem;
 }
-.recipe-mapping { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
-.recipe-mapping-controls { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.recipe-remove:hover { background: var(--border); color: inherit; }
+.recipe-add { align-self: flex-start; }
+.recipe-choices { border-top: 1px solid var(--border); padding-top: 0.25rem; }
+.recipe-not-set { color: #A2301F; font-weight: 600; }
+@media (max-width: 600px) {
+  .recipe-table { font-size: 0.85rem; }
+  .recipe-table th,
+  .recipe-table td { padding: 0.2rem; }
+  .recipe-table .recipe-amount { width: 2.9rem; }
+  .recipe-table input { min-width: 2.6rem; padding: 0.2rem 0.25rem; }
+  .recipe-table select { width: 5.5rem; min-width: 0; }
+  .recipe-dialog { padding-left: 1rem; padding-right: 1rem; }
+  .recipe-choices .recipe-table tbody th { width: 3.5rem; line-height: 1.2; }
+  .recipe-table thead th { font-size: 0.72rem; }
+}
 .recipe-drink-summary { display: flex; align-items: center; gap: 1rem; }
 .recipe-drink-summary img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }
 .recipe-drink-summary h3,
 .recipe-drink-summary p { margin: 0.2rem 0; }
-.recipe-read-list { margin: 0.25rem 0 0; padding-left: 1.4rem; }
-.recipe-size-read { padding: 0.35rem 0; }
-.recipe-size-read h4 { margin: 0; }
-@media (max-width: 700px) {
-  .recipe-ingredient-row,
-  .recipe-mapping-controls { grid-template-columns: minmax(0, 1fr); }
-}
 .menu-error { margin: 0; padding: 0.7rem 1rem; background: #F9DEDB; color: #A2301F; border-radius: 10px; font-weight: 700; }
 .menu-success { margin: 0; padding: 0.7rem 1rem; background: #E3F1E8; color: #2F6B45; border-radius: 10px; font-weight: 700; }
 

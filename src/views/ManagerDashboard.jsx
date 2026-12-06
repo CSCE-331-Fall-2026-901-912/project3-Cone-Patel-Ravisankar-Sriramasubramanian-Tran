@@ -811,6 +811,7 @@ function MenuTab() {
   const [removeBusy, setRemoveBusy] = useState(false);
   const [newPhoto, setNewPhoto] = useState(null); // { blob, url, name } for the drink being added
   const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
+  const [recipeFormKey, setRecipeFormKey] = useState(0); // bump to clear the recipe table
   const [recipeDrink, setRecipeDrink] = useState(null);
   const [recipeInventory, setRecipeInventory] = useState([]);
   const [recipeInventoryError, setRecipeInventoryError] = useState("");
@@ -906,6 +907,7 @@ function MenuTab() {
       }
       setMenu((list) => [...list, item]);
       setForm({ ...EMPTY_MENU_FORM, category: form.category });
+      setRecipeFormKey((key) => key + 1); // start the next drink with an empty recipe table
       clearNewPhoto();
       show(
         photoNote.startsWith(",") ? "error" : "success",
@@ -1068,15 +1070,17 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
-        <div className="menu-recipe-form-section">
+        <details className="menu-recipe-form-section">
+          <summary>Recipe</summary>
           {recipeInventoryError && <p role="alert">Unable to load inventory ingredients: {recipeInventoryError}</p>}
           <RecipeIngredientsEditor
+            key={recipeFormKey}
             value={form.recipe}
             inventory={recipeInventory}
-            onChange={(recipe) => setForm({ ...form, recipe })}
+            onChange={(recipe) => setForm((current) => ({ ...current, recipe }))}
             disabled={adding}
           />
-        </div>
+        </details>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>
@@ -1354,6 +1358,8 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
     if (!deductionSettings || busy) return;
     setBusy(true);
     setDeductionError("");
+    // The bulk-verify message says deductions are disabled, which is out of date once toggled.
+    setBulkReviewMessage("");
     try {
       const settings = await setInventoryDeductionEnabled(!deductionSettings.enabled);
       setDeductionSettings((current) => ({ ...current, ...settings }));
@@ -1493,43 +1499,36 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
         {!deductionSettings ? (
           <p role="status">Loading recipe deduction settings…</p>
         ) : !deductionSettings.configured ? (
-          <p role="status">
-            Disabled. Apply the reviewed recipe inventory migration before reviewing recipes or configuring deductions.
-          </p>
+          <p role="status">Off.</p>
         ) : (
           <>
             <p role="status">
-              Deductions are {deductionSettings.enabled ? "enabled" : "disabled"}.
-              {` ${deductionSettings.verifiedRecipes} of ${deductionSettings.totalRecipes} recipes verified.`}
-              {!deductionSettings.ready && ` ${deductionSettings.incomplete.length} recipes still need review.`}
+              Deductions are {deductionSettings.enabled ? "on: each sale takes its ingredients out of stock" : "off"}.
             </p>
+            {/* Drinks without a verified recipe can't be sold while deductions are on. */}
             {!deductionSettings.ready && deductionSettings.incomplete.length > 0 && (
-              <p className="muted">Incomplete: {deductionSettings.incomplete.slice(0, 5).join(", ")}.</p>
-            )}
-            <p className="muted">
-              Review ingredient IDs, units, estimates, and physical opening stock before enabling deductions.
-              Bulk verification changes recipe status only; it does not change recipe quantities or inventory.
-            </p>
-            {deductionSettings.enabled && (
-              <p className="muted" role="status">
-                Bulk verification is unavailable while deductions are enabled. Disable deductions before changing recipe verification.
+              <p className="muted">
+                Needs a verified recipe: {deductionSettings.incomplete.slice(0, 5).join(", ")}
+                {deductionSettings.incomplete.length > 5 && `, and ${deductionSettings.incomplete.length - 5} more`}.
               </p>
             )}
             <div className="row-actions">
               <button type="button" className="btn" onClick={onOpenMenu}>
-                Review recipes in Menu
+                Recipes in Menu
               </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setBulkReviewError("");
-                  setBulkReviewOpen(true);
-                }}
-                disabled={bulkReviewBusy || deductionSettings.enabled}
-              >
-                Review and verify all recipes
-              </button>
+              {!deductionSettings.enabled && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setBulkReviewError("");
+                    setBulkReviewOpen(true);
+                  }}
+                  disabled={bulkReviewBusy}
+                >
+                  Review and verify all recipes
+                </button>
+              )}
             </div>
             <button
               type="button"

@@ -6,10 +6,6 @@ import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import RecipeIngredientsEditor from "./RecipeIngredientsEditor.jsx";
 
-function quantityText(quantity) {
-  return Number(quantity).toLocaleString(undefined, { maximumFractionDigits: 2 });
-}
-
 export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
   const dialogRef = useRef(null);
   const [record, setRecord] = useState(null);
@@ -62,7 +58,7 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
       setRecord((current) => ({ ...current, recipe }));
       setDraft(recipe);
       setEditing(false);
-      onMessage("success", `Saved the ${drink.name} recipe. Verify it after reviewing all mappings.`);
+      onMessage("success", `Saved the ${drink.name} recipe.`);
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -110,30 +106,6 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
         {!loading && error && <p className="menu-error" role="alert">{error}</p>}
         {!loading && recipe && (
           <>
-            {!recipe.configured && (
-              <p className="muted" role="status" id="recipe-action-unavailable">
-                Recipe editing and verification are unavailable because the recipe migration is missing from this database.
-              </p>
-            )}
-            {recipe.estimated && (
-              <p className="muted" role="status">
-                Estimated recipe — review and adjust these initial quantities before verifying.
-                {recipe.estimateNote ? ` ${recipe.estimateNote}` : ""}
-              </p>
-            )}
-            {recipe.legacyIngredients.length > 0 && (
-              <section aria-labelledby="legacy-recipe-title">
-                <h3 id="legacy-recipe-title">Existing legacy recipe</h3>
-                <p className="muted">Preserved as baseline data; editing size recipes will not change these rows.</p>
-                <ul className="recipe-read-list">
-                  {recipe.legacyIngredients.map((ingredient) => (
-                    <li key={ingredient.inventoryId}>
-                      {ingredient.name}: {quantityText(ingredient.quantity)} {ingredient.unit}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
             {editing ? (
               <>
                 <RecipeIngredientsEditor
@@ -156,67 +128,30 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
               </>
             ) : (
               <>
-                <section aria-labelledby="size-recipe-title">
-                  <h3 id="size-recipe-title">Ingredients by size</h3>
-                  {recipe.sizes.map(({ size, ingredients }) => (
-                    <div className="recipe-size-read" key={size}>
-                      <h4>{size}</h4>
-                      {ingredients.length ? (
-                        <ul className="recipe-read-list">
-                          {ingredients.map((ingredient) => (
-                            <li key={ingredient.inventoryId}>
-                              {ingredient.name}: {quantityText(ingredient.quantity)} {ingredient.unit}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="muted">Not configured</p>}
-                    </div>
-                  ))}
-                </section>
-                <section aria-labelledby="customization-recipe-title">
-                  <h3 id="customization-recipe-title">Customization mappings</h3>
-                  {recipe.customizations.length ? (
-                    <ul className="recipe-read-list">
-                      {recipe.customizations.map((mapping) => (
-                        <li key={`${mapping.size}-${mapping.type}-${mapping.value}`}>
-                          {mapping.size} — {mapping.type}: {mapping.value} — {mapping.ingredients.map((item) =>
-                            item.inventoryId == null
-                              ? "no stock consumption"
-                              : `${item.name}: ${quantityText(item.quantity)} ${item.unit}`
-                          ).join(", ")}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : <p className="muted">No customization mappings configured.</p>}
-                </section>
-                <p className="muted" role="status">
-                  Recipe status: {recipe.verified ? "verified" : "not verified"}.
-                  Inventory deduction is controlled separately in the Inventory tab.
-                </p>
-                {recipe.configured && recipe.verified && (
-                  <p className="muted" role="status" id="recipe-action-unavailable">
-                    This recipe is already verified. Edit and save it to reopen review.
-                  </p>
+                <RecipeIngredientsEditor value={recipe} inventory={inventory} readOnly />
+                {/* With deductions on, an unverified drink can't be sold. */}
+                {recipe.configured && !recipe.verified && (
+                  <p className="muted" role="status">Not verified yet. This drink can't be sold until it is.</p>
                 )}
                 <div className="dialog-actions">
                   <button
                     type="button"
                     className="btn"
                     disabled={busy || !recipe.configured}
-                    aria-describedby={!recipe.configured ? "recipe-action-unavailable" : undefined}
                     onClick={() => setEditing(true)}
                   >
                     Edit Recipe
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy || !recipe.configured || recipe.verified}
-                    aria-describedby={!recipe.configured || recipe.verified ? "recipe-action-unavailable" : undefined}
-                    onClick={verify}
-                  >
-                    Verify Recipe
-                  </button>
+                  {!recipe.verified && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy || !recipe.configured}
+                      onClick={verify}
+                    >
+                      Verify Recipe
+                    </button>
+                  )}
                 </div>
               </>
             )}

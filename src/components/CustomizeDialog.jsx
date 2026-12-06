@@ -40,6 +40,7 @@ export default function CustomizeDialog({
   const [removedForHot, setRemovedForHot] = useState([]);
   const [quantity, setQuantity] = useState(1);
   const dialogRef = useRef(null);
+  const addButtons = useRef({}); // topping name -> its + button
 
   useDialogFocus(dialogRef);
   useEscapeKey(onCancel);
@@ -55,7 +56,13 @@ export default function CustomizeDialog({
 
   function setToppingCount(topping, count) {
     setToppingCounts((counts) => ({ ...counts, [topping.name]: count }));
-    if (count > 0) onVoiceAnnounce(`${t(topping.name)}: ${count}.`);
+    onVoiceAnnounce(count > 0 ? `${t(topping.name)}: ${count}.` : `${t("Removed")} ${t(topping.name)}.`);
+  }
+
+  /** − button: one fewer portion. At zero its − disappears, so focus moves to +. */
+  function removePortion(topping, count) {
+    setToppingCount(topping, count - 1);
+    if (count === 1) addButtons.current[topping.name]?.focus();
   }
 
   function chooseIce(level) {
@@ -108,48 +115,68 @@ export default function CustomizeDialog({
           ))}
         </OptionGroup>
 
-        <OptionGroup label={t("Toppings (choose any)")}>
-          {TOPPINGS.map((topping) => {
-            const unavailable = hot && topping.coldOnly;
-            const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
-            const name = t(topping.name);
-            return (
-              <span key={topping.name} className={`topping-choice ${count ? "topping-choice-selected" : ""}`}>
-                <Choice selected={count > 0} disabled={unavailable} onClick={() => setToppingCount(topping, count ? 0 : 1)}>
-                  {name} {unavailable ? <span className="choice-note">· {t("Cold drinks only")}</span> : `(+${money(topping.price)})`}
-                </Choice>
-                {count > 0 && (
-                  <span className="topping-stepper">
-                    <button
-                      type="button"
-                      className="topping-step"
-                      aria-label={`${t("Remove one")} ${name}`}
-                      disabled={count <= 1}
-                      onClick={() => setToppingCount(topping, count - 1)}
-                    >
-                      −
-                    </button>
-                    <span className="topping-count" aria-live="polite" aria-label={`${name}: ${count}`}>
-                      {count}
+        <fieldset className="option-group">
+          <legend className="option-label">{t("Toppings (choose any)")}</legend>
+          <ul className="topping-list">
+            {TOPPINGS.map((topping) => {
+              const unavailable = hot && topping.coldOnly;
+              const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
+              const name = t(topping.name);
+              return (
+                <li
+                  key={topping.name}
+                  className={`topping-row${count ? " topping-row-selected" : ""}${unavailable ? " topping-row-off" : ""}`}
+                >
+                  {/* Tapping the name adds the topping, or takes it out completely. */}
+                  <button
+                    type="button"
+                    className="topping-row-name"
+                    aria-pressed={count > 0}
+                    disabled={unavailable}
+                    onClick={() => setToppingCount(topping, count ? 0 : 1)}
+                  >
+                    <span className="topping-name">{name}</span>
+                    <span className="topping-price">
+                      {unavailable ? t("Cold drinks only") : `+${money(topping.price)}`}
                     </span>
-                    <button
-                      type="button"
-                      className="topping-step"
-                      aria-label={`${t("Add another")} ${name}`}
-                      disabled={count >= MAX_TOPPING_PORTIONS}
-                      onClick={() => setToppingCount(topping, count + 1)}
-                    >
-                      +
-                    </button>
-                  </span>
-                )}
-              </span>
-            );
-          })}
+                  </button>
+                  {!unavailable && (
+                    <span className="topping-stepper">
+                      {count > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            className="topping-step"
+                            aria-label={`${t("Remove one")} ${name}`}
+                            onClick={() => removePortion(topping, count)}
+                          >
+                            −
+                          </button>
+                          <span className="topping-count" aria-live="polite" aria-label={`${name}: ${count}`}>
+                            {count}
+                          </span>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        ref={(element) => { addButtons.current[topping.name] = element; }}
+                        className="topping-step"
+                        aria-label={`${t(count ? "Add another" : "Add")} ${name}`}
+                        disabled={count >= MAX_TOPPING_PORTIONS}
+                        onClick={() => setToppingCount(topping, count + 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
           <p className="topping-note" role="status">
             {removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
           </p>
-        </OptionGroup>
+        </fieldset>
 
         <div className="qty-row">
           <span className="option-label">{t("Quantity")}</span>
@@ -186,9 +213,9 @@ function OptionGroup({ label, children }) {
   );
 }
 
-function Choice({ selected, disabled = false, onClick, children }) {
+function Choice({ selected, onClick, children }) {
   return (
-    <button type="button" className={`choice ${selected ? "choice-selected" : ""}`} aria-pressed={selected} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`choice ${selected ? "choice-selected" : ""}`} aria-pressed={selected} onClick={onClick}>
       {children}
     </button>
   );

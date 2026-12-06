@@ -547,6 +547,7 @@ export default function CustomerKiosk() {
   const [rewardsNotice, setRewardsNotice] = useState("");
   const [idleCountdown, setIdleCountdown] = useState(null);
   const idleRef = useRef(null);
+  const cartHeadingRef = useRef(null);
   useDialogFocus(idleRef, idleCountdown !== null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
@@ -682,6 +683,16 @@ export default function CustomerKiosk() {
   }
 
   const { subtotal, tax, total } = orderTotals(cart);
+  const drinkCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  /** Phone order bar: scroll down to the order panel and move focus to it. */
+  function showCart() {
+    const heading = cartHeadingRef.current;
+    if (!heading) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    heading.focus({ preventScroll: true });
+  }
 
   // Drop a chosen reward that no longer fits the order (e.g. a drink was removed).
   useEffect(() => {
@@ -1054,52 +1065,54 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      <div className="kiosk-search">
-        <label htmlFor="kiosk-drink-search">{t("Search drinks")}</label>
+      {/* Search and categories share one compact row (two slim rows on phones). */}
+      <div className="kiosk-toolbar">
+        <div className="kiosk-search">
+          <label htmlFor="kiosk-drink-search" className="visually-hidden">{t("Search drinks")}</label>
 
-        <div className="kiosk-search-controls">
-          <input
-            id="kiosk-drink-search"
-            type="search"
-            placeholder={t("Search for Taro, Mango, Milk Tea...")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="kiosk-search-controls">
+            <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+            <input
+              id="kiosk-drink-search"
+              type="search"
+              placeholder={t("Search for Taro, Mango, Milk Tea...")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
 
-          {search && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setSearch("")}
-            >
-              {t("Clear")}
-            </button>
-          )}
+            {search && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setSearch("")}
+              >
+                {t("Clear")}
+              </button>
+            )}
+          </div>
         </div>
 
-        {searchTerm && (
-          <p className="muted" role="status">
-            {filteredMenu.length} {t(filteredMenu.length === 1 ? "drink" : "drinks")} {t("found")}
-          </p>
-        )}
+        <nav className="category-tabs" aria-label={t("Menu categories")}>
+          {tabs.map((c) => (
+            <button
+              key={c}
+              className={`tab ${c === activeTab ? "tab-active" : ""}`}
+              aria-pressed={c === activeTab}
+              onClick={() => setCategory(c)}
+            >
+              {t(c)}
+            </button>
+          ))}
+        </nav>
       </div>
 
+      {searchTerm && (
+        <p className="muted kiosk-search-count" role="status">
+          {filteredMenu.length} {t(filteredMenu.length === 1 ? "drink" : "drinks")} {t("found")}
+        </p>
+      )}
       {loading && <p role="status">{t("Loading menu...")}</p>}
       {menuError && <p role="alert">{menuError}</p>}
-
-
-      <nav className="category-tabs" aria-label={t("Menu categories")}>
-        {tabs.map((c) => (
-          <button
-            key={c}
-            className={`tab ${c === activeTab ? "tab-active" : ""}`}
-            aria-pressed={c === activeTab}
-            onClick={() => setCategory(c)}
-          >
-            {t(c)}
-          </button>
-        ))}
-      </nav>
 
       <div className="kiosk-body">
         <section
@@ -1177,7 +1190,7 @@ export default function CustomerKiosk() {
           {rewardsNotice && (
             <p className="muted small" role="status">{t(rewardsNotice)}</p>
           )}
-          <h2>{t("Your Order")}</h2>
+          <h2 ref={cartHeadingRef} tabIndex={-1}>{t("Your Order")}</h2>
           {cart.length === 0 ? (
             <p className="muted">{t("No drinks yet.")}</p>
           ) : (
@@ -1217,6 +1230,20 @@ export default function CustomerKiosk() {
           </button>
         </aside>
       </div>
+
+      {/* Phones and tablets only (see CSS): the order panel is at the bottom of
+          the page there, so this bar keeps the order one tap away. */}
+      {cart.length > 0 && (
+        <div className="kiosk-order-bar">
+          <button type="button" className="kiosk-order-bar-view" onClick={showCart}>
+            <span>{t("Your Order")} ({drinkCount})</span>
+            <strong>{money(total)}</strong>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={reviewOrder}>
+            {t("Review Order")}
+          </button>
+        </div>
+      )}
 
       {customizing && (
         <CustomizeDialog

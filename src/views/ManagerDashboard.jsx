@@ -1,13 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
-import { fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem } from "../data/menuApi.js";
+import {
+  fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem,
+  fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
+} from "../data/menuApi.js";
 import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
 import MenuPhotoCell from "../components/MenuPhotoCell.jsx";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
-import { getInventory, updateInventoryItem, addInventoryItem, isLowStock, getRestockHistory, restockInventoryItem, RESTOCK_HISTORY_KEYS } from "../data/inventory.js";
+import {
+  getInventory, updateInventoryItem, updateInventoryMinimum, addInventoryItem,
+  isLowStock, inventoryStatus, getRestockHistory, restockInventoryItem,
+  RESTOCK_HISTORY_KEYS,
+} from "../data/inventory.js";
 import EmployeesTab from "../components/EmployeesTab.jsx";
+import RecipeDialog from "../components/RecipeDialog.jsx";
+import RecipeIngredientsEditor, { emptyRecipe } from "../components/RecipeIngredientsEditor.jsx";
+import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { useLive, money } from "../data/store.js";
 import ShiftReport from "../components/ShiftReport.jsx";
 import { WeatherForecast } from "../components/Weather.jsx";
@@ -37,6 +47,24 @@ export default function ManagerDashboard() {
       if (!controller.signal.aborted) setInventoryLoading(false);
     });
     return () => controller.abort();
+  }, [tab]);
+
+  useEffect(() => {
+    if (!["Overview", "Reports", "Inventory"].includes(tab)) return undefined;
+    let active = true;
+    const refresh = () => getInventory().then((items) => {
+      if (active) {
+        setInventory(items);
+        setInventoryError("");
+      }
+    }).catch((error) => {
+      if (active) setInventoryError(error.message);
+    });
+    const interval = window.setInterval(refresh, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
   }, [tab]);
 
   function acceptInventoryItem(item) {
@@ -69,7 +97,13 @@ export default function ManagerDashboard() {
         {tab === "Reports" && <Reports inventory={inventoryReady ? inventory : null} />}
         {tab === "Orders" && <Orders />}
         {tab === "Menu" && <MenuTab />}
-        {tab === "Inventory" && inventoryReady && <InventoryTab inventory={inventory} onSaved={acceptInventoryItem} />}
+        {tab === "Inventory" && inventoryReady && (
+          <InventoryTab
+            inventory={inventory}
+            onSaved={acceptInventoryItem}
+            onOpenMenu={() => setTab("Menu")}
+          />
+        )}
         {tab === "Employees" && <EmployeesTab />}
         {tab === "Shifts" && <ShiftReport />}
       </main>
@@ -128,14 +162,15 @@ function Overview({ inventory }) {
         </section>
 
         <section className="panel">
-          <h2>Low stock</h2>
+          <h2>Low and out of stock</h2>
           {!inventory ? <p className="muted">Inventory unavailable.</p> : lowStock.length === 0 ? (
             <p className="muted">Everything is above its minimum.</p>
           ) : (
             <ul className="plain-list">
               {lowStock.map((i) => (
                 <li key={i.id}>
-                  <strong>{i.name}</strong>: {i.quantity} {i.unit} left (min {i.minimum})
+                  <strong>{i.name}</strong>: {inventoryStatus(i)} — {i.quantity} {i.unit} left
+                  {i.minimum == null ? "" : ` (min ${i.minimum})`}
                 </li>
               ))}
             </ul>
@@ -451,7 +486,7 @@ function Reports({ inventory }) {
         </p>
 
         <p>
-          {inventory ? `${lowStock.length} of ${inventory.length} inventory items are below minimum.` : "Inventory unavailable."}
+          {inventory ? `${lowStock.length} of ${inventory.length} inventory items are low or out of stock.` : "Inventory unavailable."}
         </p>
 
         <div className="table-wrap">
@@ -476,7 +511,7 @@ function Reports({ inventory }) {
                     {item.minimum == null ? "—" : `${item.minimum} ${item.unit}`}
                   </td>
                   <td>
-                    {isLowStock(item) ? "Low stock" : "OK"}
+                    {inventoryStatus(item)}
                   </td>
                 </tr>
               ))}
@@ -751,7 +786,7 @@ function Orders() {
 /* ---------------- Menu ---------------- */
 
 const MAX_MENU_PRICE = 999.99; // menu.price is NUMERIC(5,2)
-const EMPTY_MENU_FORM = { name: "", category: "", price: "", available: true };
+const EMPTY_MENU_FORM = { name: "", category: "", price: "", available: true, recipe: emptyRecipe() };
 
 function validPrice(value) {
   const price = Number(value);
@@ -776,6 +811,22 @@ function MenuTab() {
   const [removeBusy, setRemoveBusy] = useState(false);
   const [newPhoto, setNewPhoto] = useState(null); // { blob, url, name } for the drink being added
   const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
+  const [recipeDrink, setRecipeDrink] = useState(null);
+  const [recipeInventory, setRecipeInventory] = useState([]);
+  const [recipeInventoryError, setRecipeInventoryError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getInventory().then((items) => {
+      if (active) {
+        setRecipeInventory(items);
+        setRecipeInventoryError("");
+      }
+    }).catch((error) => {
+      if (active) setRecipeInventoryError(error.message);
+    });
+    return () => { active = false; };
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -842,6 +893,7 @@ function MenuTab() {
         category: form.category,
         price: Number(form.price),
         available: form.available,
+        recipe: form.recipe,
       });
       let photoNote = "";
       if (newPhoto) {
@@ -859,7 +911,7 @@ function MenuTab() {
         photoNote.startsWith(",") ? "error" : "success",
         item.available
           ? `Added ${item.name}${photoNote}. It's now on the kiosk and cashier menus.`
-          : `Added ${item.name}${photoNote} as unavailable. Turn it on when it's ready to sell.`
+          : `Added ${item.name}${photoNote} as unavailable. Complete and verify its recipe, then turn it on when it's ready to sell.`
       );
     } catch (error) {
       show("error", error.message);
@@ -1016,6 +1068,15 @@ function MenuTab() {
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
           Available now
         </label>
+        <div className="menu-recipe-form-section">
+          {recipeInventoryError && <p role="alert">Unable to load inventory ingredients: {recipeInventoryError}</p>}
+          <RecipeIngredientsEditor
+            value={form.recipe}
+            inventory={recipeInventory}
+            onChange={(recipe) => setForm({ ...form, recipe })}
+            disabled={adding}
+          />
+        </div>
         <button className="btn btn-primary" disabled={adding}>
           {adding ? "Adding…" : "Add"}
         </button>
@@ -1100,7 +1161,14 @@ function MenuTab() {
                           aria-label={`Edit name for ${d.name}`}
                         />
                       ) : (
-                        d.name
+                        <button
+                          type="button"
+                          className="menu-recipe-name"
+                          aria-label={`View recipe details for ${d.name}`}
+                          onClick={() => setRecipeDrink(d)}
+                        >
+                          {d.name}
+                        </button>
                       )}
                     </td>
                     <td>
@@ -1199,6 +1267,14 @@ function MenuTab() {
           onConfirm={confirmRemove}
         />
       )}
+      {recipeDrink && (
+        <RecipeDialog
+          drink={recipeDrink}
+          inventory={recipeInventory}
+          onClose={() => setRecipeDrink(null)}
+          onMessage={show}
+        />
+      )}
     </>
   );
 }
@@ -1245,11 +1321,17 @@ function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
 /**
  * Inventory list backed by PostgreSQL; restock history is browser-local.
  */
-function InventoryTab({ inventory, onSaved }) {
+function InventoryTab({ inventory, onSaved, onOpenMenu }) {
   const restockHistory = useLive(getRestockHistory, RESTOCK_HISTORY_KEYS);
   const [historySearch, setHistorySearch] = useState("");
   const [restockError, setRestockError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deductionSettings, setDeductionSettings] = useState(null);
+  const [deductionError, setDeductionError] = useState("");
+  const [bulkReviewOpen, setBulkReviewOpen] = useState(false);
+  const [bulkReviewBusy, setBulkReviewBusy] = useState(false);
+  const [bulkReviewError, setBulkReviewError] = useState("");
+  const [bulkReviewMessage, setBulkReviewMessage] = useState("");
 
   // Inventory search and low-stock filtering.
   const [search, setSearch] = useState("");
@@ -1257,6 +1339,57 @@ function InventoryTab({ inventory, onSaved }) {
   const [restockAmounts, setRestockAmounts] = useState({});
   const emptyForm = { name: "", type: "", unit: "", quantity: "", minimum: "" };
   const [form, setForm] = useState(emptyForm);
+
+  useEffect(() => {
+    let active = true;
+    fetchInventoryDeductionSettings().then((settings) => {
+      if (active) setDeductionSettings(settings);
+    }).catch((error) => {
+      if (active) setDeductionError(error.message);
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function toggleDeductions() {
+    if (!deductionSettings || busy) return;
+    setBusy(true);
+    setDeductionError("");
+    try {
+      const settings = await setInventoryDeductionEnabled(!deductionSettings.enabled);
+      setDeductionSettings((current) => ({ ...current, ...settings }));
+    } catch (error) {
+      setDeductionError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function bulkVerifyRecipes() {
+    if (bulkReviewBusy || deductionSettings?.enabled) return;
+    setBulkReviewBusy(true);
+    setBulkReviewError("");
+    setBulkReviewMessage("");
+    try {
+      const result = await verifyAllMenuRecipes(true);
+      setDeductionSettings((current) => current && ({
+        ...current,
+        ready: true,
+        incomplete: [],
+        verifiedRecipes: result.verifiedCount,
+      }));
+      setBulkReviewMessage(result.message);
+      setBulkReviewOpen(false);
+      try {
+        setDeductionSettings(await fetchInventoryDeductionSettings());
+      } catch (error) {
+        setDeductionError(error.message);
+      }
+    } catch (error) {
+      setBulkReviewError(error.message);
+    } finally {
+      setBulkReviewBusy(false);
+    }
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -1280,6 +1413,22 @@ function InventoryTab({ inventory, onSaved }) {
     setRestockError("");
     try { onSaved(await updateInventoryItem(item.id, value)); }
     catch (error) { input.value = item.quantity; setRestockError(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveMinimum(event, item) {
+    const input = event.currentTarget;
+    const value = input.value.trim();
+    const minimum = value === "" ? null : value;
+    if (value !== "" && (!input.validity.valid || !Number.isFinite(Number(value)))) {
+      input.value = item.minimum ?? "";
+      return;
+    }
+    if (busy || (minimum === null ? item.minimum === null : Number(minimum) === item.minimum)) return;
+    setBusy(true);
+    setRestockError("");
+    try { onSaved(await updateInventoryMinimum(item.id, minimum)); }
+    catch (error) { input.value = item.minimum ?? ""; setRestockError(error.message); }
     finally { setBusy(false); }
   }
 
@@ -1338,6 +1487,73 @@ function InventoryTab({ inventory, onSaved }) {
 
   return (
     <>
+      <section className="inventory-deduction-settings" aria-labelledby="inventory-deduction-title">
+        <h2 id="inventory-deduction-title">Automatic recipe deductions</h2>
+        {deductionError && <p role="alert">{deductionError}</p>}
+        {!deductionSettings ? (
+          <p role="status">Loading recipe deduction settings…</p>
+        ) : !deductionSettings.configured ? (
+          <p role="status">
+            Disabled. Apply the reviewed recipe inventory migration before reviewing recipes or configuring deductions.
+          </p>
+        ) : (
+          <>
+            <p role="status">
+              Deductions are {deductionSettings.enabled ? "enabled" : "disabled"}.
+              {` ${deductionSettings.verifiedRecipes} of ${deductionSettings.totalRecipes} recipes verified.`}
+              {!deductionSettings.ready && ` ${deductionSettings.incomplete.length} recipes still need review.`}
+            </p>
+            {!deductionSettings.ready && deductionSettings.incomplete.length > 0 && (
+              <p className="muted">Incomplete: {deductionSettings.incomplete.slice(0, 5).join(", ")}.</p>
+            )}
+            <p className="muted">
+              Review ingredient IDs, units, estimates, and physical opening stock before enabling deductions.
+              Bulk verification changes recipe status only; it does not change recipe quantities or inventory.
+            </p>
+            {deductionSettings.enabled && (
+              <p className="muted" role="status">
+                Bulk verification is unavailable while deductions are enabled. Disable deductions before changing recipe verification.
+              </p>
+            )}
+            <div className="row-actions">
+              <button type="button" className="btn" onClick={onOpenMenu}>
+                Review recipes in Menu
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setBulkReviewError("");
+                  setBulkReviewOpen(true);
+                }}
+                disabled={bulkReviewBusy || deductionSettings.enabled}
+              >
+                Review and verify all recipes
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={toggleDeductions}
+              disabled={busy || (!deductionSettings.enabled && !deductionSettings.ready)}
+            >
+              {deductionSettings.enabled ? "Disable deductions" : "Enable deductions"}
+            </button>
+          </>
+        )}
+        {bulkReviewMessage && <p role="status">{bulkReviewMessage}</p>}
+      </section>
+      {bulkReviewOpen && deductionSettings?.configured && (
+        <BulkRecipeReviewDialog
+          totalRecipes={deductionSettings.totalRecipes}
+          busy={bulkReviewBusy}
+          error={bulkReviewError}
+          onCancel={() => {
+            if (!bulkReviewBusy) setBulkReviewOpen(false);
+          }}
+          onConfirm={bulkVerifyRecipes}
+        />
+      )}
       <form className="inline-form" onSubmit={submit} aria-label="Add inventory item">
         <h2>Add an item</h2>
         <label>
@@ -1438,8 +1654,25 @@ function InventoryTab({ inventory, onSaved }) {
                   />
                 </td>
                 <td>{i.unit}</td>
-                <td className="num">{i.minimum ?? "—"}</td>
-                <td>{isLowStock(i) ? <span className="status status-low">Low</span> : <span className="status status-ok">OK</span>}</td>
+                <td className="num">
+                  <input
+                    className="cell-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    key={`${i.id}-minimum-${i.minimum ?? "none"}`}
+                    defaultValue={i.minimum ?? ""}
+                    disabled={busy}
+                    aria-label={`Reorder threshold for ${i.name}`}
+                    onBlur={(event) => saveMinimum(event, i)}
+                    onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                  />
+                </td>
+                <td>
+                  {isLowStock(i)
+                    ? <span className="status status-low">{inventoryStatus(i)}</span>
+                    : <span className="status status-ok">{inventoryStatus(i)}</span>}
+                </td>
                 <td>
                   <div className="row-actions">
                     <input
@@ -1528,6 +1761,61 @@ function InventoryTab({ inventory, onSaved }) {
         })()}
       </section>
     </>
+  );
+}
+
+function BulkRecipeReviewDialog({ totalRecipes, busy, error, onCancel, onConfirm }) {
+  const dialogRef = useRef(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const close = useCallback(() => {
+    if (!busy) onCancel();
+  }, [busy, onCancel]);
+  useDialogFocus(dialogRef);
+  useEscapeKey(close);
+
+  return (
+    <div className="overlay recipe-overlay">
+      <section
+        className="dialog menu-dialog recipe-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-recipe-review-title"
+        aria-describedby="bulk-recipe-review-description"
+        ref={dialogRef}
+      >
+        <h2 id="bulk-recipe-review-title">Review and verify all recipes</h2>
+        <p id="bulk-recipe-review-description">
+          This will verify all {totalRecipes} menu recipes in one transaction. It will not change ingredient
+          quantities, inventory stock, drink availability, or enable automatic deductions. If any recipe is
+          incomplete, none will be verified.
+        </p>
+        <p className="muted">
+          First review each drink in the Menu tab, especially estimated amounts, ingredient IDs, units,
+          size mappings, and toppings. Record actual opening stock in Inventory before enabling deductions.
+        </p>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            disabled={busy}
+            onChange={(event) => setConfirmed(event.target.checked)}
+          />
+          I have reviewed and approve the current recipes and mappings for all {totalRecipes} drinks.
+        </label>
+        {error && <p className="menu-error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onConfirm}
+            disabled={!confirmed || busy}
+          >
+            {busy ? "Verifying…" : `Verify all ${totalRecipes} recipes`}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

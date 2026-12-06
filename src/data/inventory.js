@@ -19,7 +19,17 @@ export async function getInventory(signal) {
 }
 
 export function isLowStock(item) {
-  return item.minimum != null && item.quantity < item.minimum;
+  return isOutOfStock(item) || (item.minimum != null && item.quantity <= item.minimum);
+}
+
+export function isOutOfStock(item) {
+  return item.quantity <= 0;
+}
+
+export function inventoryStatus(item) {
+  if (isOutOfStock(item)) return "Out of Stock";
+  if (isLowStock(item)) return "Low Stock";
+  return "In Stock";
 }
 
 export async function addInventoryItem({ name, type, unit, quantity, minimum }) {
@@ -34,6 +44,14 @@ export async function addInventoryItem({ name, type, unit, quantity, minimum }) 
 export async function updateInventoryItem(id, quantity) {
   const data = await apiJson(`/api/inventory/${id}/quantity`, {
     method: "PATCH", body: JSON.stringify({ quantity }),
+  });
+  return mapItem(data.item);
+}
+
+export async function updateInventoryMinimum(id, minimum) {
+  const data = await apiJson(`/api/inventory/${id}/minimum`, {
+    method: "PATCH",
+    body: JSON.stringify({ minimum_quantity: minimum }),
   });
   return mapItem(data.item);
 }

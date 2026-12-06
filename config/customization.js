@@ -8,6 +8,9 @@ export const SIZES = [
   { label: "Large", extra: 0.75 },
 ];
 
+export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
+export const ICE_LEVELS = ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
+
 // Sections of the add-on list in the customize dialog, in order.
 export const TOPPING_GROUPS = ["Toppings", "Cream", "Flavors"];
 

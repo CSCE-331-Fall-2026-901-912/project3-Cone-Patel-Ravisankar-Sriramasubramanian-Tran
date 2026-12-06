@@ -85,6 +85,7 @@ export async function refreshOrders() {
  * @param {CartItem[]} items
  * @param {object} options
  * @param {"Kiosk"|"Cashier"} options.source
+ * @param {string} [options.idempotencyKey] Reused for retries of one unchanged cart.
  * @param {string|null} [options.employee]
  * @param {"Card"|"Cash"} [options.payment]
  * @param {{ token: string, requestKey: string, redeemPoints: number, useCupDesign?: boolean }
@@ -94,7 +95,9 @@ export async function refreshOrders() {
  * @returns {Promise<object>} { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
  * @throws {Error} With `status` and `code` from the server when the order is refused.
  */
-export async function placeOrder(items, { source, employee = null, payment = "Card", rewards = null }) {
+export async function placeOrder(items, {
+  source, employee = null, payment = "Card", rewards = null, idempotencyKey = null,
+}) {
   const headers = { "Content-Type": "application/json" };
   if (rewards?.token) headers.Authorization = `Bearer ${rewards.token}`;
   const response = await fetch(`${API_URL}/api/pos/orders`, {
@@ -102,7 +105,7 @@ export async function placeOrder(items, { source, employee = null, payment = "Ca
     credentials: "include", // cashier orders are tied to the logged-in employee
     headers,
     body: JSON.stringify({
-      items, source, employee, payment,
+      items, source, employee, payment, idempotencyKey,
       ...(rewards && {
         rewards: rewards.earnTicket
           ? { earnTicket: rewards.earnTicket }

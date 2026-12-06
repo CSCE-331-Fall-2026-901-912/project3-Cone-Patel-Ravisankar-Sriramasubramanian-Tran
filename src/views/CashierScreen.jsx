@@ -67,6 +67,7 @@ export default function CashierScreen() {
   const [rewardsNotice, setRewardsNotice] = useState("");
   const rewardsTokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
+  const checkoutSignatureRef = useRef(null);
 
   const redemption = rewardsCustomer
     ? checkRedemption(redeemInput, rewardsCustomer.account.points, orderTotals(cart).subtotal)
@@ -101,6 +102,7 @@ export default function CashierScreen() {
     if (endOnServer && rewardsTokenRef.current) signOutRewards(rewardsTokenRef.current);
     rewardsTokenRef.current = null;
     checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setRewardsCustomer(null);
     setRedeemInput("");
     setRewardsNotice(notice);
@@ -112,6 +114,7 @@ export default function CashierScreen() {
       return;
     }
     checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setRewardsCustomer(next);
     setRedeemInput("");
     setRewardsNotice("");
@@ -133,6 +136,7 @@ export default function CashierScreen() {
     };
     rewardsTokenRef.current = session.token;
     checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setRewardsCustomer(verified);
     charge(pendingPayment, verified);
   }
@@ -220,11 +224,15 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
   }, [shownKey]);
 
   function addToCart(item) {
+    checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
     setCustomizing(null);
   }
 
   function changeQuantity(cartId, amount) {
+    checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setCart((current) => current
       .map((item) => item.cartId === cartId
         ? { ...item, quantity: item.quantity + amount }
@@ -243,16 +251,28 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
     setPendingPayment(null);
     setSubmitting(true);
     setOrderError("");
+    const signature = JSON.stringify({
+      cart, payment,
+      rewards: customer?.verified
+        ? { token: customer.token, redeemPoints }
+        : customer?.earnTicket ? { earnTicket: customer.earnTicket } : null,
+    });
+    if (checkoutSignatureRef.current !== signature) {
+      checkoutSignatureRef.current = signature;
+      checkoutKeyRef.current = crypto.randomUUID();
+    }
     let rewards = null;
     if (customer?.verified) {
       // The same key is reused if this charge is retried, so it can't count twice.
-      checkoutKeyRef.current ??= crypto.randomUUID();
       rewards = { token: customer.token, requestKey: checkoutKeyRef.current, redeemPoints };
     } else if (customer?.earnTicket) {
       rewards = { earnTicket: customer.earnTicket }; // earn only; the ticket has its own key
     }
     try {
-      const result = await placeOrder(cart, { source: "Cashier", employee: employee?.name ?? null, payment, rewards });
+      const result = await placeOrder(cart, {
+        source: "Cashier", employee: employee?.name ?? null, payment, rewards,
+        idempotencyKey: checkoutKeyRef.current,
+      });
       // Guest orders say "Guest"; rewards orders show the member's first name, or
       // their masked email when there's no name to show.
       const customerName = result.rewards ? (result.rewards.firstName ?? result.rewards.maskedEmail) : "Guest";
@@ -378,7 +398,11 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
                     <button
                       type="button"
                       className="btn-link cart-item-remove"
-                      onClick={() => setCart(cart.filter((i) => i.cartId !== item.cartId))}
+                      onClick={() => {
+                        checkoutKeyRef.current = null;
+                        checkoutSignatureRef.current = null;
+                        setCart(cart.filter((i) => i.cartId !== item.cartId));
+                      }}
                       aria-label={`Remove ${item.name}`}
                     >
                       Remove

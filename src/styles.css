@@ -973,6 +973,18 @@ h1, h2, .hub-card-title {
 .menu-available input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); cursor: pointer; }
 .manager .row-actions.menu-row-actions { flex-wrap: nowrap; gap: 0.35rem; }
 .manager .row-actions.menu-row-actions .btn-small { min-height: 30px; padding: 0.2rem 0.6rem; font-size: 0.85rem; white-space: nowrap; }
+/* Remove stands out from Edit and Recipe: red text and border, filled red on hover. */
+.manager .row-actions.menu-row-actions .btn-remove {
+  color: #A2301F;
+  background: #FCEDEA;
+  border-color: #D9897D;
+}
+.manager .row-actions.menu-row-actions .btn-remove:hover:not(:disabled),
+.manager .row-actions.menu-row-actions .btn-remove:focus-visible {
+  color: #fff;
+  background: #A2301F;
+  border-color: #A2301F;
+}
 @media (max-width: 1200px) {
   .manager .menu-table th,
   .manager .menu-table td { padding-left: 0.55rem; padding-right: 0.55rem; }

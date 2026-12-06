@@ -83,7 +83,7 @@ export default function AssistantChat() {
           <p className="assistant-disclaimer">AI replies may be inaccurate. Confirm allergens and ingredients with staff. Don't share personal information.</p>
         </section>
       )}
-      <button className="assistant-launcher" type="button" aria-expanded={open} aria-label={open ? "Close Boba Buddy chat" : "Open Boba Buddy chat"} onClick={() => setOpen((value) => !value)}>
+      <button className="assistant-launcher" type="button" aria-expanded={open} aria-label={open ? "Close Boba Buddy chat" : "Chat with Boba Buddy"} onClick={() => setOpen((value) => !value)}>
         {open ? "×" : "🧋 Chat with Boba Buddy"}
       </button>
     </div>

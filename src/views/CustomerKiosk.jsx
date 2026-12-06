@@ -1004,7 +1004,7 @@ export default function CustomerKiosk() {
   }
 
   return (
-    <div className="kiosk">
+    <main className="kiosk">
       {voiceControls}
       <header className="kiosk-header">
         <h1>{SHOP_NAME}</h1>
@@ -1257,6 +1257,6 @@ export default function CustomerKiosk() {
         />
       )}
       {rewardsOverlays}
-    </div>
+    </main>
   );
 }

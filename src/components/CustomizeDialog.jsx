@@ -50,6 +50,7 @@ export default function CustomizeDialog({
   const [removedForHot, setRemovedForHot] = useState([]);
   const [quantity, setQuantity] = useState(editItem?.quantity ?? 1);
   const dialogRef = useRef(null);
+  const pressedOutside = useRef(false);
   const addButtons = useRef({}); // topping name -> its + button
 
   useDialogFocus(dialogRef);
@@ -97,7 +98,19 @@ export default function CustomizeDialog({
   }
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="customize-title">
+    <div
+      className="overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="customize-title"
+      // Tapping the dimmed area outside the popup closes it, like Cancel.
+      // (Only a press that starts and ends outside, so dragging out of the popup doesn't.)
+      onPointerDown={(event) => { pressedOutside.current = event.target === event.currentTarget; }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === event.currentTarget) onCancel();
+        pressedOutside.current = false;
+      }}
+    >
       <div ref={dialogRef} className={`dialog ${compact ? "dialog-compact" : ""}`}>
         <h2 id="customize-title">{t(drink.name)}</h2>
         {/* Cashier: a small photo under the name so the right drink is easy to confirm. */}

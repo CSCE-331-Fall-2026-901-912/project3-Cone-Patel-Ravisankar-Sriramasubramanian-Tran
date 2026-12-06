@@ -2953,9 +2953,9 @@ h1, h2, .hub-card-title {
   margin: 1rem 2rem 0.75rem;
 }
 .kiosk-greeting {
-  margin: 0;
+  margin: 0 0 0.3rem;
   font-family: "DM Serif Display", Georgia, serif;
-  font-size: 1.9rem;
+  font-size: 2.15rem;
   line-height: 1.15;
   color: #98634B;
 }
@@ -3021,7 +3021,7 @@ h1, h2, .hub-card-title {
 }
 @media (max-width: 700px) {
   .kiosk-welcome { margin: 0.85rem 1rem 0.5rem; }
-  .kiosk-greeting { font-size: 1.6rem; }
+  .kiosk-greeting { font-size: 1.8rem; }
   /* Flows as one sentence that wraps like normal text. */
   .kiosk-welcome .weather-banner { display: block; }
   .kiosk-welcome .weather-banner-icon,

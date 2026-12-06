@@ -82,8 +82,8 @@ router.get("/low-stock", requireRole("manager", "cashier", "kitchen"), async (re
     const result = await pool.query(`
       SELECT ${fields}
       FROM inventory
-      WHERE minimum_quantity IS NOT NULL
-        AND quantity_on_hand < minimum_quantity
+      WHERE quantity_on_hand <= 0
+         OR (minimum_quantity IS NOT NULL AND quantity_on_hand <= minimum_quantity)
       ORDER BY inventory_id
     `);
 
@@ -212,6 +212,26 @@ router.patch("/:id/quantity", requireRole("manager"), async (req, res) => {
   } catch (error) {
     console.error("Failed to update stock:", error.message);
     res.status(500).json({ error: "Unable to update stock" });
+  }
+});
+
+// Update the reorder threshold without changing current stock.
+router.patch("/:id/minimum", requireRole("manager"), async (req, res) => {
+  const { minimum_quantity: minimum } = req.body || {};
+  if (!validId(req.params.id) || (minimum !== null && !validQuantity(minimum))) {
+    return res.status(400).json({ error: "Minimum quantity must be blank or a non-negative amount" });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE inventory SET minimum_quantity = $1
+       WHERE inventory_id = $2 RETURNING ${fields}`,
+      [minimum, req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: "Inventory item not found" });
+    res.json({ item: result.rows[0] });
+  } catch (error) {
+    console.error("Failed to update reorder threshold:", error.message);
+    res.status(500).json({ error: "Unable to update reorder threshold" });
   }
 });
 

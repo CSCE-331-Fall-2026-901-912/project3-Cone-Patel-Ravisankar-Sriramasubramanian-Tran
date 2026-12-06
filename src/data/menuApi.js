@@ -8,11 +8,47 @@ export async function fetchManagerMenu() {
 }
 
 // POST /api/menu { name, category, price, available }
-export async function createMenuItem({ name, category, price, available }) {
+export async function createMenuItem({ name, category, price, available, recipe }) {
   return (await apiJson("/api/menu", {
     method: "POST",
-    body: JSON.stringify({ name, category, price, available }),
+    body: JSON.stringify({ name, category, price, available, ...(recipe && { recipe }) }),
   })).item;
+}
+
+// GET /api/menu/:id/recipe - includes the untouched legacy recipe and editable
+// size/customization entries when the recipe migration has been applied.
+export async function fetchMenuRecipe(id) {
+  return apiJson(`/api/menu/${id}/recipe`);
+}
+
+// PUT /api/menu/:id/recipe - explicit manager edits; legacy menu_inventory rows remain unchanged.
+export async function saveMenuRecipe(id, recipe) {
+  return (await apiJson(`/api/menu/${id}/recipe`, {
+    method: "PUT",
+    body: JSON.stringify({ recipe }),
+  })).recipe;
+}
+
+export async function verifyMenuRecipe(id) {
+  return (await apiJson(`/api/menu/${id}/recipe/verify`, { method: "POST" })).recipe;
+}
+
+export async function verifyAllMenuRecipes(confirmed) {
+  return apiJson("/api/menu/recipes/verify-all", {
+    method: "POST",
+    body: JSON.stringify({ confirmed }),
+  });
+}
+
+export async function fetchInventoryDeductionSettings() {
+  return apiJson("/api/menu/inventory-deduction");
+}
+
+export async function setInventoryDeductionEnabled(enabled) {
+  return apiJson("/api/menu/inventory-deduction", {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 // PATCH /api/menu/:id { name?, category?, price?, available? }

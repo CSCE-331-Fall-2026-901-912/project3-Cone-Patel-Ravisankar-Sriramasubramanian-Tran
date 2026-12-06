@@ -551,6 +551,7 @@ export default function CustomerKiosk() {
   useDialogFocus(idleRef, idleCountdown !== null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
+  const checkoutSignatureRef = useRef(null);
   // Cup / sticker designer: unlocks at 200 lifetime points.
   const [cupDesignInfo, setCupDesignInfo] = useState(null);
   const [designerOpen, setDesignerOpen] = useState(false);
@@ -585,6 +586,7 @@ export default function CustomerKiosk() {
     if (endOnServer && tokenRef.current) signOutRewards(tokenRef.current);
     tokenRef.current = null;
     checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setRewardsSession(null);
     setSignInOpen(false);
     setVerifyOpen(false);
@@ -676,6 +678,7 @@ export default function CustomerKiosk() {
       }
       : { token: session.token, expiresAt: session.expiresAt, account: session.account, verified: true });
     checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setSignInOpen(false);
     setVerifyOpen(false);
     setRedeemPoints(0);
@@ -726,6 +729,8 @@ export default function CustomerKiosk() {
   });
 
   function addToCart(item) {
+    checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setCart((current) => [...current, { ...item, cartId: crypto.randomUUID() }]);
     voice.announceAfterRender(`${item.quantity} × ${t(item.name)} ${t("added to your order.")}`);
     setCustomizing(null);
@@ -761,12 +766,16 @@ export default function CustomerKiosk() {
 
   function changeQuantity(cartId, quantity) {
     if (quantity < 1) return;
+    checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setCart(cart.map((i) => (i.cartId === cartId ? { ...i, quantity } : i)));
     voice.announce(`${t("Quantity updated to")} ${quantity}.`);
   }
 
   function removeFromCart(cartId) {
     const removed = cart.find((item) => item.cartId === cartId);
+    checkoutKeyRef.current = null;
+    checkoutSignatureRef.current = null;
     setCart(cart.filter((i) => i.cartId !== cartId));
     if (removed) voice.announce(`${t(removed.name)} ${t("removed from your order.")}`);
   }
@@ -790,13 +799,27 @@ export default function CustomerKiosk() {
     if (submitting || cart.length === 0) return;
     setSubmitting(true);
     setSubmitError("");
+    const signature = JSON.stringify({
+      cart,
+      rewards: rewardsSession
+        ? {
+          token: rewardsSession.token ?? null,
+          earnTicket: rewardsSession.earnTicket ?? null,
+          redeemPoints,
+          useCupDesign: Boolean(cupDesignInfo?.unlocked && cupDesignInfo?.design && useCupDesign),
+        }
+        : null,
+    });
+    if (checkoutSignatureRef.current !== signature) {
+      checkoutSignatureRef.current = signature;
+      checkoutKeyRef.current = crypto.randomUUID();
+    }
     let rewards = null;
     if (rewardsSession && !rewardsSession.verified) {
       // Earn-only: the ticket carries its own one-time checkout key.
       rewards = { earnTicket: rewardsSession.earnTicket };
     } else if (rewardsSession) {
       // The same key is reused if this checkout is retried, so it can't count twice.
-      checkoutKeyRef.current ??= crypto.randomUUID();
       rewards = {
         token: rewardsSession.token,
         requestKey: checkoutKeyRef.current,
@@ -805,7 +828,9 @@ export default function CustomerKiosk() {
       };
     }
     try {
-      const result = await placeOrder(cart, { source: "Kiosk", rewards });
+      const result = await placeOrder(cart, {
+        source: "Kiosk", rewards, idempotencyKey: checkoutKeyRef.current,
+      });
       // Guest orders say "Guest". A rewards order shows the member's first name
       // (verified sign-ins only), or their masked email for an earn-only check-in
       // or an older account with no name.
@@ -814,6 +839,8 @@ export default function CustomerKiosk() {
       voice.announceAfterRender(`${t("Order placed.")} ${t("Your order number is")} ${result.number}.`);
       setShowReceipt(true);
       setCart([]);
+      checkoutKeyRef.current = null;
+      checkoutSignatureRef.current = null;
       setReviewing(false);
       // The server ended the rewards sign-in with this order.
       if (rewards) clearRewards({ endOnServer: false });

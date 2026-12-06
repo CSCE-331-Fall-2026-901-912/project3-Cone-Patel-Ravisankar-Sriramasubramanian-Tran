@@ -8,6 +8,12 @@ import {
   readRewardsCheckout, beginRewardsCheckout, planCheckout, finishRewardsCheckout, getDiscountsForOrders,
 } from '../services/rewards.js';
 import { attachCupDesignToOrders, getCupDesignsForOrders } from '../services/cupDesigns.js';
+import {
+  calculateLineConsumption, deductInventoryForOrders, loadRecipeForCheckout, recipeInventoryEnabled,
+} from '../services/recipeInventory.js';
+import {
+  beginIdempotentCheckout, checkoutRequestHash, saveIdempotentCheckout, UUID_PATTERN,
+} from '../services/checkoutIdempotency.js';
 
 // This adapter uses the team's EXISTING menu, orders and sale tables.
 // Database limitations: every cart line becomes its own orders/sale pair;
@@ -33,6 +39,13 @@ const TOPPING_PRICES = new Map(TOPPINGS.map(({ name, price }) => [name, cents(pr
 const savedToppingPrice = (name) => (TOPPING_PRICES.get(RENAMED_TOPPINGS[name] ?? name) ?? 0) / 100;
 const SIZE_PRICES = new Map(SIZES.map(({ label, extra }) => [label, cents(extra)]));
 const COLD_ONLY_TOPPINGS = new Set(TOPPINGS.filter((t) => t.coldOnly).map((t) => t.name));
+
+async function checkoutRequestTableReady(client) {
+  const result = await client.query(
+    "SELECT to_regclass('public.pos_checkout_request') IS NOT NULL AS ready"
+  );
+  return result.rows[0].ready === true;
+}
 
 // Kitchen status is saved in order_kitchen_status (server/sql/order_kitchen_status.sql).
 // Until that table exists, it falls back to this in-memory map, which resets
@@ -196,19 +209,25 @@ router.get('/', async (_req, res) => {
 
 // POST /api/pos/orders { items, source: "Kiosk" | "Cashier", payment, rewards? }
 //   -> 201 { number, orderIds, subtotal, discount, tax, total, rewards?, cupDesign? }
+// idempotencyKey is reused only for retries of the same checkout payload.
 // rewards is either { earnTicket } (earn-only check-in: earns points, can't redeem)
 // or { requestKey, redeemPoints, useCupDesign? } with a verified bearer token.
 // rewards.useCupDesign: true puts the customer's saved cup design on every drink
 // (verified sign-ins only).
 // Prices come from the database, never the request. Everything (orders, sales,
-// rewards points) is saved in one transaction, so a failed order changes nothing.
+// rewards points, and configured ingredient deductions) are saved in one
+// transaction, so a failed order changes nothing.
 // A retried rewards checkout (same requestKey) returns the original result with 200.
 router.post('/', requireCashierForCashierOrders, async (req, res) => {
   const { items, source, payment = 'Card', rewards } = req.body || {};
+  const idempotencyKey = req.body?.idempotencyKey ?? rewards?.requestKey ?? null;
   if (!['Cashier', 'Kiosk'].includes(source) || !['Cash', 'Card'].includes(payment) ||
       (source === 'Kiosk' && payment !== 'Card') || !Array.isArray(items) ||
       items.length < 1 || items.length > 100) {
     return res.status(400).json({ error: 'Invalid order details' });
+  }
+  if (idempotencyKey !== null && (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey))) {
+    return res.status(400).json({ error: 'Invalid checkout request key' });
   }
   // Optional customer rewards at the kiosk or cashier (see readRewardsCheckout).
   // Without it this is a normal guest order.
@@ -219,16 +238,39 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
     return res.status(error.status || 400).json({ error: error.message, code: error.code });
   }
   let client;
+  let idempotencyEnabled = false;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
+    const deductionsEnabled = await recipeInventoryEnabled(client);
+    const requestTableReady = await checkoutRequestTableReady(client);
+    if (deductionsEnabled && (!requestTableReady || !idempotencyKey)) {
+      const error = invalid('This checkout requires an idempotency key before inventory deduction can run');
+      error.code = 'idempotency_required';
+      throw error;
+    }
+    idempotencyEnabled = requestTableReady && Boolean(idempotencyKey);
+    if (idempotencyEnabled) {
+      const replay = await beginIdempotentCheckout(
+        client,
+        idempotencyKey,
+        checkoutRequestHash({ items, source, payment, rewards })
+      );
+      if (replay) {
+        await client.query('ROLLBACK');
+        return res.status(replay.status).json(replay.body);
+      }
+    }
 
     let rewardsContext = null;
     if (rewardsRequest) {
       rewardsContext = await beginRewardsCheckout(client, rewardsRequest);
       if (rewardsContext.replay) {
-        // This checkout was already placed: return the original result.
-        await client.query('ROLLBACK');
+        // This checkout was already placed: retain the new generic idempotency response too.
+        if (idempotencyEnabled) {
+          await saveIdempotentCheckout(client, idempotencyKey, 200, rewardsContext.replay);
+        }
+        await client.query('COMMIT');
         return res.status(200).json(rewardsContext.replay);
       }
     }
@@ -274,10 +316,24 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       lines.push({ menuId, quantity, size, sugar, ice, names, lineSubtotal: (base + extras) * quantity });
     }
 
+    if (deductionsEnabled) {
+      for (const line of lines) {
+        const recipe = await loadRecipeForCheckout(client, line.menuId);
+        line.consumption = calculateLineConsumption(recipe, {
+          size: line.size,
+          sugar: line.sugar,
+          ice: line.ice,
+          toppings: line.names,
+          quantity: line.quantity,
+        });
+      }
+    }
+
     // Discount and points are decided here on the server, never by the kiosk.
     const plan = rewardsContext ? planCheckout(rewardsContext, lines.map((line) => line.lineSubtotal)) : null;
 
     const newOrderIds = [];
+    const inventoryEntries = [];
     let subtotalCents = 0;
     let discountCents = 0;
     let taxCents = 0;
@@ -312,7 +368,21 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
         [id, dollars(lineTotal), employeeId]
       );
       newOrderIds.push(id);
+      if (line.consumption) {
+        inventoryEntries.push({
+          orderId: id,
+          menuId,
+          size,
+          sugar,
+          ice,
+          toppings: names,
+          drinkQuantity: quantity,
+          consumption: line.consumption,
+        });
+      }
     }
+
+    if (deductionsEnabled) await deductInventoryForOrders(client, inventoryEntries);
 
     const totalCents = subtotalCents - discountCents + taxCents;
     let result = {
@@ -328,6 +398,7 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
     }
     if (plan) result = await finishRewardsCheckout(client, rewardsContext, plan, newOrderIds, result);
 
+    if (idempotencyEnabled) await saveIdempotentCheckout(client, idempotencyKey, 201, result);
     await client.query('COMMIT');
     res.status(201).json(result);
   } catch (error) {

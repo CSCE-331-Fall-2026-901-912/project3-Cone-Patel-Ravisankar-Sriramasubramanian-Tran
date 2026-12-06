@@ -2942,16 +2942,9 @@ h1, h2, .hub-card-title {
   }
 }
 .kiosk .kiosk-toolbar .kiosk-search { flex-basis: 20.5rem; }
-/* Kiosk welcome strip (no cards): greeting with the weather tip under it on
-   the left, the drink quiz button on the right. */
-.kiosk-welcome {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  margin: 1rem 2rem 0;
-}
-.kiosk-welcome-text { min-width: 0; }
+/* Kiosk welcome strip (no cards): the greeting, then one line with the
+   weather tip and the drink quiz button right beside it. */
+.kiosk-welcome { margin: 1rem 2rem 0; }
 .kiosk-greeting {
   margin: 0;
   font-family: "DM Serif Display", Georgia, serif;
@@ -2959,8 +2952,15 @@ h1, h2, .hub-card-title {
   line-height: 1.15;
   color: #98634B;
 }
+.kiosk-welcome-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.35rem;
+}
 .kiosk-welcome .weather-banner {
-  margin: 0.25rem 0 0;
+  margin: 0;
   padding: 0;
   gap: 0.4rem;
   background: none;
@@ -2987,17 +2987,32 @@ h1, h2, .hub-card-title {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+/* Soft pill, like the category tabs, so it reads as a suggestion. */
 .kiosk-quiz-button {
-  flex: none;
-  min-height: 48px;
-  padding: 0.6rem 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.35rem 1rem;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #7A4B37;
+  background: #FBE7E2;
+  border: 2px solid #E9CFC3;
   border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
+.kiosk-quiz-button:hover:not(:disabled) { background: #F6D3D1; border-color: #B98272; }
+.kiosk-quiz-button:disabled { opacity: 0.5; cursor: default; }
+.kiosk-quiz-arrow { transition: transform 0.15s; }
+.kiosk-quiz-button:hover:not(:disabled) .kiosk-quiz-arrow { transform: translateX(3px); }
 @media (max-width: 1100px) {
   .kiosk .kiosk-header { padding-top: 4.5rem; }
 }
 @media (max-width: 700px) {
-  .kiosk-welcome { flex-direction: column; align-items: stretch; margin: 0.85rem 1rem 0; }
+  .kiosk-welcome { margin: 0.85rem 1rem 0; }
   .kiosk-greeting { font-size: 1.6rem; }
   .kiosk-welcome .weather-banner { flex-wrap: wrap; }
 }

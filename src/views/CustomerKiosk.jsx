@@ -480,6 +480,7 @@ export default function CustomerKiosk() {
             price: Number(item.price),
             active: item.availability,
             imageVersion: item.image_version ?? null, // set when a manager uploaded a photo
+            imageHidden: item.image_hidden === true, // the manager removed the built-in photo
           }));
 
         setMenu(formattedMenu);

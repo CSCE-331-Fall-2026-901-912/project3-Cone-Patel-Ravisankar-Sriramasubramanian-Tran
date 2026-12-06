@@ -83,3 +83,12 @@ export async function uploadMenuPhoto(id, blob) {
 export async function removeMenuPhoto(id) {
   await send(`/api/menu/${id}/image`, { method: "DELETE" });
 }
+
+/** PUT /api/menu/:id/built-in-image: hides (true) or brings back (false) the built-in photo. Manager only. */
+export async function setBuiltInPhotoHidden(id, hidden) {
+  await send(`/api/menu/${id}/built-in-image`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hidden }),
+  });
+}

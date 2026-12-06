@@ -2,7 +2,8 @@ import express, { Router } from "express";
 import { pool } from "../db.js";
 import { requireRole } from "../middleware/authorize.js";
 import {
-  IMAGE_TYPES, MAX_IMAGE_BYTES, deleteMenuImage, loadMenuImage, saveMenuImage, withImageVersions,
+  IMAGE_TYPES, MAX_IMAGE_BYTES, deleteMenuImage, loadMenuImage, saveMenuImage, setBuiltInImageHidden,
+  withImageVersions,
 } from "../services/menuImages.js";
 import {
   isCompleteRecipe, normalizeRecipe, RECIPE_SIZES,
@@ -56,6 +57,8 @@ function toMenuItem(row) {
     recipeCount: Number(row.recipe_count),
     // Uploaded photo version (null when the drink has no uploaded photo).
     imageVersion: row.image_version ?? null,
+    // The manager removed the drink's built-in photo (server/sql/menu_image_hidden.sql).
+    imageHidden: row.image_hidden === true,
   };
 }
 
@@ -740,6 +743,20 @@ router.delete("/:id/image", requireRole("manager"), async (req, res) => {
     res.json({ removed: await deleteMenuImage(pool, readId(req.params.id)) });
   } catch (error) {
     sendError(res, error, "Unable to remove the photo");
+  }
+});
+
+// PUT /api/menu/:id/built-in-image { hidden: boolean } -> { hidden }. Manager only.
+// hidden: true removes the drink's built-in photo (public/images) everywhere;
+// false brings it back. Needs server/sql/menu_image_hidden.sql (503 before that).
+router.put("/:id/built-in-image", requireRole("manager"), async (req, res) => {
+  try {
+    const { hidden } = req.body || {};
+    if (typeof hidden !== "boolean") throw invalid("hidden must be true or false");
+    await setBuiltInImageHidden(pool, readId(req.params.id), hidden);
+    res.json({ hidden });
+  } catch (error) {
+    sendError(res, error, "Unable to change the built-in photo");
   }
 });
 

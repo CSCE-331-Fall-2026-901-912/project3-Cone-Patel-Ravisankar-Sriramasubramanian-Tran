@@ -1164,7 +1164,7 @@ function MenuTab() {
         <p className="muted">{menu.length ? "No drinks match your search." : "No drinks on the menu yet."}</p>
       ) : (
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table menu-table">
             <thead>
               <tr>
                 <th>Photo</th>
@@ -1186,8 +1186,8 @@ function MenuTab() {
                     <td>
                       <MenuPhotoCell
                         drink={d}
-                        onChange={(imageVersion) =>
-                          setMenu((list) => list.map((x) => (x.id === d.id ? { ...x, imageVersion } : x)))
+                        onChange={(changes) =>
+                          setMenu((list) => list.map((x) => (x.id === d.id ? { ...x, ...changes } : x)))
                         }
                         onMessage={show}
                       />
@@ -1243,7 +1243,7 @@ function MenuTab() {
                       )}
                     </td>
                     <td>
-                      <label className="toggle switch">
+                      <label className="menu-available">
                         <input
                           type="checkbox"
                           checked={d.available}
@@ -1257,7 +1257,7 @@ function MenuTab() {
                             )
                           }
                         />
-                        {d.available ? "Yes" : "No"}
+                        <span aria-hidden="true">Yes</span>
                       </label>
                     </td>
                     <td>
@@ -1276,9 +1276,17 @@ function MenuTab() {
                           </button>
                         </div>
                       ) : (
-                        <div className="row-actions">
+                        <div className="row-actions menu-row-actions">
                           <button type="button" className="btn btn-small" onClick={() => startEditing(d)} disabled={saving}>
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => setRecipeDrink(d)}
+                            aria-label={`Recipe for ${d.name}`}
+                          >
+                            Recipe
                           </button>
                           <button
                             type="button"

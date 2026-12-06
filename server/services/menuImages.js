@@ -118,8 +118,43 @@ export async function getImageVersions(client = pool) {
 }
 
 /**
- * Adds image_version (or null) to menu rows. If the photo table can't be read,
- * the menu still loads, just without uploaded photos.
+ * Drinks whose built-in photo a manager removed (server/sql/menu_image_hidden.sql).
+ * Empty until that table exists.
+ * @returns {Promise<Set<number>>} menu_id values
+ */
+export async function getHiddenBuiltInImages(client = pool) {
+  const ready = await client.query("SELECT to_regclass('public.menu_image_hidden') IS NOT NULL AS ready");
+  if (!ready.rows[0].ready) return new Set();
+  const result = await client.query("SELECT menu_id FROM menu_image_hidden");
+  return new Set(result.rows.map((row) => Number(row.menu_id)));
+}
+
+/**
+ * Hides or brings back a drink's built-in photo.
+ * @param {boolean} hidden
+ * @throws {MenuImageError} 503 before menu_image_hidden.sql is applied, 404 for an unknown drink.
+ */
+export async function setBuiltInImageHidden(client, menuId, hidden) {
+  const ready = await client.query("SELECT to_regclass('public.menu_image_hidden') IS NOT NULL AS ready");
+  if (!ready.rows[0].ready) {
+    throw new MenuImageError(503, "Removing built-in photos isn't set up yet (server/sql/menu_image_hidden.sql)");
+  }
+  const exists = await client.query("SELECT 1 FROM menu WHERE menu_id = $1", [menuId]);
+  if (!exists.rowCount) throw new MenuImageError(404, "Menu item not found");
+  if (hidden) {
+    await client.query(
+      "INSERT INTO menu_image_hidden (menu_id) VALUES ($1) ON CONFLICT (menu_id) DO NOTHING",
+      [menuId]
+    );
+  } else {
+    await client.query("DELETE FROM menu_image_hidden WHERE menu_id = $1", [menuId]);
+  }
+}
+
+/**
+ * Adds image_version (or null) and image_hidden (built-in photo removed) to
+ * menu rows. If the photo tables can't be read, the menu still loads, just
+ * without uploaded photos or removed built-in photos.
  * @param {{ menu_id: number }[]} rows
  */
 export async function withImageVersions(rows, client = pool) {
@@ -127,5 +162,13 @@ export async function withImageVersions(rows, client = pool) {
     console.error("Could not load menu photo versions:", error.message);
     return new Map();
   });
-  return rows.map((row) => ({ ...row, image_version: versions.get(Number(row.menu_id)) ?? null }));
+  const hidden = await getHiddenBuiltInImages(client).catch((error) => {
+    console.error("Could not load removed built-in photos:", error.message);
+    return new Set();
+  });
+  return rows.map((row) => ({
+    ...row,
+    image_version: versions.get(Number(row.menu_id)) ?? null,
+    image_hidden: hidden.has(Number(row.menu_id)),
+  }));
 }

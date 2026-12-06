@@ -2920,28 +2920,6 @@ h1, h2, .hub-card-title {
   .kiosk-added-toast strong { animation: none; }
 }
 
-/* Kiosk greeting: plain text (no box) before the weather and quiz cards. */
-.kiosk-greeting {
-  flex: 0 1 15rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-  padding: 0 0.25rem;
-}
-.kiosk-greeting p { margin: 0; }
-.kiosk-greeting-hello {
-  font-family: "DM Serif Display", Georgia, serif;
-  font-size: 1.75rem;
-  line-height: 1.15;
-  color: #98634B;
-}
-.kiosk-greeting-sub {
-  margin-top: 0.2rem !important;
-  color: #86675C; /* 4.86:1 on the kiosk background (WCAG AA) */
-  font-weight: 400;
-}
-
 /* Desktop: the order panel stays in view and scrolls on its own, so the menu
    and the order don't move together. Its drink list scrolls while the totals
    and Review Order stay visible. The bottom gap clears the chat button. */
@@ -2964,38 +2942,64 @@ h1, h2, .hub-card-title {
   }
 }
 .kiosk .kiosk-toolbar .kiosk-search { flex-basis: 20.5rem; }
-.kiosk-top-row {
-  display: flex; align-items: stretch; gap: 1rem;
-  margin: 1rem 1.5rem 0;
+/* Kiosk welcome strip (no cards): greeting with the weather tip under it on
+   the left, the drink quiz button on the right. */
+.kiosk-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin: 1rem 2rem 0;
 }
-.kiosk-top-row .weather-banner {
-  flex: 0 1 21rem; margin: 0;
-  align-content: center;
-  border-radius: 20px;
+.kiosk-welcome-text { min-width: 0; }
+.kiosk-greeting {
+  margin: 0;
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: 1.9rem;
+  line-height: 1.15;
+  color: #98634B;
 }
-.kiosk-top-row .weather-banner-suggestion { width: 100%; margin-left: 0; font-weight: 600; }
-.kiosk-top-row .kiosk-quiz-promo {
-  flex: 1 1 0; margin: 0;
-  flex-direction: row; justify-content: space-between; gap: 1rem;
-  padding: 0.85rem 1.25rem;
-  text-align: left;
+.kiosk-welcome .weather-banner {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  gap: 0.4rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
-.kiosk-top-row .kiosk-quiz-promo h2 { font-size: 1.3rem; }
-.kiosk-top-row .kiosk-quiz-promo p { margin-top: 0.2rem; font-size: 0.95rem; }
-.kiosk-top-row .kiosk-quiz-promo .btn { flex: none; min-height: 46px; }
+.kiosk-welcome .weather-banner-icon { font-size: 1.15rem; }
+.kiosk-welcome .weather-banner-temp { font-size: 1rem; }
+.kiosk-welcome .weather-banner-suggestion {
+  margin-left: 0;
+  width: auto;
+  color: #86675C; /* 4.86:1 on the kiosk background (WCAG AA) */
+  font-weight: 400;
+}
+.kiosk-welcome .weather-banner-suggestion::before { content: "· "; }
+/* The condition word ("Clear") is still read by screen readers. */
+.kiosk-welcome .weather-banner-condition {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.kiosk-quiz-button {
+  flex: none;
+  min-height: 48px;
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+}
 @media (max-width: 1100px) {
   .kiosk .kiosk-header { padding-top: 4.5rem; }
-  .kiosk-top-row .kiosk-quiz-promo { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
-  /* The greeting gets its own line above the two cards. */
-  .kiosk-top-row { flex-wrap: wrap; }
-  .kiosk-greeting { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
-  .kiosk-greeting-sub { margin-top: 0 !important; }
 }
 @media (max-width: 700px) {
-  .kiosk-top-row { flex-direction: column; margin: 0.75rem 1rem 0; gap: 0.75rem; }
-  .kiosk-top-row .weather-banner { flex: none; }
-  .kiosk-greeting { flex-basis: auto; flex-direction: column; gap: 0; }
-  .kiosk-greeting-hello { font-size: 1.5rem; }
+  .kiosk-welcome { flex-direction: column; align-items: stretch; margin: 0.85rem 1rem 0; }
+  .kiosk-greeting { font-size: 1.6rem; }
+  .kiosk-welcome .weather-banner { flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
   .kiosk .kiosk-header .kiosk-language { margin-top: 0.5rem; }

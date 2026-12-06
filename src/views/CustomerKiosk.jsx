@@ -96,7 +96,6 @@ export default function CustomerKiosk() {
       "Good morning!",
       "Good afternoon!",
       "Good evening!",
-      "What are you craving today?",
       FEATURED_TAB,
       "Staff Picks",
       "Hand-picked by our team",
@@ -105,8 +104,6 @@ export default function CustomerKiosk() {
       ...STAFF_PICKS.map((pick) => pick.blurb),
       "points with this order",
       "Reward unlocked!",
-      "Need a little inspiration?",
-      "4 quick questions to find your boba match.",
       "Find Your Perfect Drink",
       "Language:",
       "Accessibility controls",
@@ -1095,31 +1092,22 @@ export default function CustomerKiosk() {
         </p>
       )}
 
-      {/* Greeting, weather and the drink quiz side by side (stacked on phones). */}
-      <div className="kiosk-top-row">
-        <div className="kiosk-greeting">
-          <p className="kiosk-greeting-hello">{t(greeting())}</p>
-          <p className="kiosk-greeting-sub">{t("What are you craving today?")}</p>
+      {/* Welcome strip: greeting with the weather tip under it, and the drink quiz button. */}
+      <div className="kiosk-welcome">
+        <div className="kiosk-welcome-text">
+          <p className="kiosk-greeting">{t(greeting())}</p>
+          <WeatherBanner t={t} />
         </div>
-
-        <WeatherBanner t={t} />
-
-        <section className="kiosk-quiz-promo" aria-labelledby="kiosk-quiz-title">
-          <div>
-            <h2 id="kiosk-quiz-title">{t("Need a little inspiration?")}</h2>
-            <p>{t("4 quick questions to find your boba match.")}</p>
-          </div>
-          <button
-            ref={quizButtonRef}
-            type="button"
-            className="btn btn-primary"
-            disabled={loading || Boolean(menuError) || menu.length === 0}
-            onClick={() => setQuizOpen(true)}
-          >
-            <span aria-hidden="true">🧋 </span>
-            {t("Find Your Perfect Drink")}
-          </button>
-        </section>
+        <button
+          ref={quizButtonRef}
+          type="button"
+          className="btn btn-primary kiosk-quiz-button"
+          disabled={loading || Boolean(menuError) || menu.length === 0}
+          onClick={() => setQuizOpen(true)}
+        >
+          <span aria-hidden="true">🧋 </span>
+          {t("Find Your Perfect Drink")}
+        </button>
       </div>
       {!loading && !menuError && menu.length === 0 && (
         <p className="muted" role="status">

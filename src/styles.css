@@ -567,7 +567,7 @@ h1, h2, .hub-card-title {
 
 .hub-auth-message {
   font-size: 0.85rem;
-  color: #777;
+  color: var(--muted); /* 4.5:1+ on the hub's pink card */
   margin-bottom: 12px;
 }
 

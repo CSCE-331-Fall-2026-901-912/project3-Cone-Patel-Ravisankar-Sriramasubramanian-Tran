@@ -13,6 +13,7 @@ import RewardsSignIn from "../components/RewardsSignIn.jsx";
 import RewardsPanel from "../components/RewardsPanel.jsx";
 import BobaCupProgress from "../components/BobaCupProgress.jsx";
 import CupDesigner from "../components/CupDesigner.jsx";
+import KioskPayment from "../components/KioskPayment.jsx";
 import { drinkImageUrl } from "../data/drinkImages.js";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
 import { fetchCupDesign, CUP_COLORS, LID_COLORS, STRAW_COLORS, PATTERNS, TEXT_COLORS, STICKERS } from "../data/cupDesigns.js";
@@ -127,6 +128,27 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
       "Order summary.",
       "Your order total is",
       "Order placed.",
+      // Payment step
+      "Continue to Payment",
+      "How would you like to pay?",
+      "Card",
+      "Cash",
+      "Credit or debit card, paid here",
+      "Pay at the counter",
+      "Back to order review",
+      "Pay with card",
+      "Tap, insert or swipe your card on the card reader.",
+      "Processing payment…",
+      "Pay",
+      "by card",
+      "Choose a different way to pay",
+      "Demo kiosk: no real card is charged.",
+      "Pay with cash",
+      "Place your order now, then pay",
+      "in cash at the counter.",
+      "Show the cashier your order number.",
+      "Place order",
+      "Please pay",
       "Search drinks",
       "Search for Taro, Mango, Milk Tea...",
       "Clear",
@@ -544,6 +566,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
   const [editingLine, setEditingLine] = useState(null); // order line being edited, if any
   const [cart, setCart] = useState([]);
   const [reviewing, setReviewing] = useState(false); // showing the order review step
+  const [paymentOpen, setPaymentOpen] = useState(false); // card or cash step after review
   const [confirmation, setConfirmation] = useState(null); // the placed order, shown after checkout
   const [showReceipt, setShowReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -698,6 +721,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
     setIdleCountdown(null);
     setCart([]);
     setReviewing(false);
+    setPaymentOpen(false);
     setConfirmation(null);
     setShowReceipt(false);
     setCustomizing(null);
@@ -884,12 +908,14 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
     ].join(" "));
   }
 
-  async function checkout() {
+  /** Places the order once the customer has chosen how to pay. */
+  async function checkout(payment = "Card") {
     if (submitting || cart.length === 0) return;
     setSubmitting(true);
     setSubmitError("");
     const signature = JSON.stringify({
       cart,
+      payment,
       rewards: rewardsSession
         ? {
           token: rewardsSession.token ?? null,
@@ -918,7 +944,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
     }
     try {
       const result = await placeOrder(cart, {
-        source: "Kiosk", rewards, idempotencyKey: checkoutKeyRef.current,
+        source: "Kiosk", payment, rewards, idempotencyKey: checkoutKeyRef.current,
       });
       onResetAssistant?.();
 
@@ -926,12 +952,15 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
       // (verified sign-ins only), or their masked email for an earn-only check-in
       // or an older account with no name.
       const customerName = result.rewards ? (result.rewards.firstName ?? result.rewards.maskedEmail) : "Guest";
-      setConfirmation({ ...result, items: cart, payment: "Card", customerName, placedAt: Date.now() });
+      setConfirmation({
+        ...result, items: cart, payment, payAtCounter: payment === "Cash", customerName, placedAt: Date.now(),
+      });
       voice.announceAfterRender(`${t("Order placed.")} ${t("Your order number is")} ${result.number}.`);
       setShowReceipt(true);
       setCart([]);
       checkoutKeyRef.current = null;
       checkoutSignatureRef.current = null;
+      setPaymentOpen(false);
       setReviewing(false);
       // The server ended the rewards sign-in with this order.
       if (rewards) clearRewards({ endOnServer: false });
@@ -1027,9 +1056,12 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
           onChangeQuantity={changeQuantity}
           onRemove={removeFromCart}
           onBack={() => setReviewing(false)}
-          onConfirm={checkout}
+          onConfirm={() => {
+            setSubmitError("");
+            setPaymentOpen(true);
+          }}
           submitting={submitting}
-          submitError={submitError}
+          submitError={paymentOpen ? "" : submitError}
           rewards={{
             account: rewardsSession?.account ?? null,
             verified: Boolean(rewardsSession?.verified),
@@ -1043,6 +1075,16 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
           }}
           t={t}
         />
+        {paymentOpen && (
+          <KioskPayment
+            total={rewardsSession ? rewardsEstimate(cart, redeemPoints).total : orderTotals(cart).total}
+            submitting={submitting}
+            error={submitError}
+            onPay={checkout}
+            onClose={() => setPaymentOpen(false)}
+            t={t}
+          />
+        )}
         {rewardsOverlays}
       </>
     );
@@ -1087,6 +1129,11 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
           <p className="order-number" aria-live="polite">
             #{confirmation.number}
           </p>
+          {confirmation.payAtCounter && (
+            <p className="kiosk-pay-at-counter" role="status">
+              {t("Please pay")} <strong>{money(confirmation.total)}</strong> {t("in cash at the counter.")}
+            </p>
+          )}
           <p>{t("We'll call your number when your drinks are ready.")}</p>
           {confirmation.rewards && (
             <section className="rewards-summary" aria-label={t("Your rewards")}>

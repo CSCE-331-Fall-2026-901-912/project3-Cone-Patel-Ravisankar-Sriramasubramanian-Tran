@@ -14,7 +14,7 @@ import "./OrderReview.css";
  * @param {(cartId: string, quantity: number) => void} props.onChangeQuantity
  * @param {(cartId: string) => void} props.onRemove
  * @param {() => void} props.onBack
- * @param {() => void} props.onConfirm Places the order.
+ * @param {() => void} props.onConfirm Opens the payment step (card or cash).
  * @param {boolean} [props.submitting]
  * @param {string} [props.submitError]
  * @param {{ account: object|null, verified?: boolean, onVerify?: (() => void)|null,
@@ -211,7 +211,7 @@ export default function OrderReview({
               )}
               {submitError && <p role="alert">{submitError}</p>}
               <button className="btn btn-primary btn-lg" onClick={onConfirm} disabled={submitting || cart.length === 0}>
-                {submitting ? t("Submitting…") : t("Confirm & Place Order")}
+                {submitting ? t("Submitting…") : t("Continue to Payment")}
               </button>
               <button className="btn btn-lg review-back" onClick={onBack}>
                 {t("Back to Menu")}

@@ -17,6 +17,7 @@ import {
 import EmployeesTab from "../components/EmployeesTab.jsx";
 import RecipeDialog from "../components/RecipeDialog.jsx";
 import RecipeIngredientsEditor, { emptyRecipe } from "../components/RecipeIngredientsEditor.jsx";
+import { missingMainText, sizesMissingMain } from "../data/recipeTable.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { useLive, money } from "../data/store.js";
 import ShiftReport from "../components/ShiftReport.jsx";
@@ -918,9 +919,12 @@ function MenuTab() {
     clearNewPhoto();
   }
 
+  // Sizes still without a main ingredient; a drink can't be added until there are none.
+  const missingMain = sizesMissingMain(form.recipe);
+
   async function add(e) {
     e.preventDefault();
-    if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
+    if (!form.name.trim() || !form.category.trim() || !validPrice(form.price) || missingMain.length) return;
     setAdding(true);
     try {
       let { item, missing } = await createMenuItem({
@@ -1117,6 +1121,10 @@ function MenuTab() {
           >
             {recipeOpen ? "Hide recipe" : "+ Add recipe & ingredients"}
           </button>
+          {/* Add stays off until every size has a main ingredient. */}
+          {missingMain.length > 0 && (
+            <span className="menu-missing-main" id="new-drink-missing-main">{missingMainText(missingMain)}</span>
+          )}
           {recipeOpen && (
             <div id="new-drink-recipe" className="menu-recipe-form-body">
               {recipeInventoryError && <p role="alert">Unable to load inventory ingredients: {recipeInventoryError}</p>}
@@ -1138,7 +1146,11 @@ function MenuTab() {
               Cancel
             </button>
           )}
-          <button className="btn btn-primary" disabled={adding}>
+          <button
+            className="btn btn-primary"
+            disabled={adding || missingMain.length > 0}
+            aria-describedby={missingMain.length > 0 ? "new-drink-missing-main" : undefined}
+          >
             {adding ? "Adding…" : "Add"}
           </button>
         </div>

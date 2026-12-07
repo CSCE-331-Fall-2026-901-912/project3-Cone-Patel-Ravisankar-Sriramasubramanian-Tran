@@ -70,6 +70,33 @@ export function addCupsAndStraws(table, inventory) {
 // Drink ingredients first, then cups, then the straw.
 const ROW_ORDER = { ingredient: 0, cup: 1, straw: 2 };
 
+/**
+ * Sizes whose base recipe has no main ingredient with an amount yet (cups and
+ * straws don't count). Every size needs one before the drink can be sold.
+ * @param {{ sizes: { size: string, ingredients: object[] }[] } | null} recipe Saved-shape recipe.
+ * @returns {string[]} e.g. ["Large"]; empty when every size has one.
+ */
+export function sizesMissingMain(recipe) {
+  return SIZE_LABELS.filter((size) => {
+    const entry = recipe?.sizes?.find((s) => s.size === size);
+    return !entry?.ingredients.some((ingredient) =>
+      (ingredient.componentType ?? "ingredient") === "ingredient" &&
+      ingredient.inventoryId != null && ingredient.inventoryId !== "" && Number(ingredient.quantity) > 0
+    );
+  });
+}
+
+/**
+ * "* Missing a main ingredient", naming the sizes when only some are missing.
+ * @param {string[]} sizes From sizesMissingMain.
+ */
+export function missingMainText(sizes) {
+  if (!sizes.length) return "";
+  return sizes.length === SIZE_LABELS.length
+    ? "* Missing a main ingredient"
+    : `* Missing a main ingredient for ${sizes.join(" and ")}`;
+}
+
 /** Copies a choice's rows so edits never change the defaults. */
 const copyRows = (rows) => rows.map((row) => ({ ...row, amounts: { ...row.amounts } }));
 

@@ -5,6 +5,7 @@ import { money } from "../data/store.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import RecipeIngredientsEditor from "./RecipeIngredientsEditor.jsx";
+import { missingMainText, sizesMissingMain } from "../data/recipeTable.js";
 
 /**
  * View, edit and verify one drink's recipe.
@@ -92,6 +93,7 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
   }
 
   const recipe = record?.recipe;
+  const missingMain = recipe ? sizesMissingMain(recipe) : [];
   const image = drinkImageUrl(drink);
 
   return (
@@ -139,6 +141,15 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
               </>
             ) : (
               <>
+                {/* No main ingredient yet (e.g. added without one): say so, with a quick way in. */}
+                {missingMain.length > 0 && (
+                  <p className="recipe-missing-main">
+                    {missingMainText(missingMain)}
+                    <button type="button" className="recipe-add-link" disabled={busy} onClick={() => setEditing(true)}>
+                      + Add main ingredient
+                    </button>
+                  </p>
+                )}
                 <RecipeIngredientsEditor value={recipe} inventory={inventory} defaults={defaults} readOnly />
                 {/* With deductions on, an unverified drink can't be sold. */}
                 {recipe.configured && !recipe.verified && (
@@ -157,7 +168,7 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
                     <button
                       type="button"
                       className="btn btn-primary"
-                      disabled={busy || !recipe.configured}
+                      disabled={busy || !recipe.configured || missingMain.length > 0}
                       onClick={verify}
                     >
                       Verify Recipe

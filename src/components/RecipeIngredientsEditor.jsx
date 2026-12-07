@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CHOICE_GROUPS, NONE, SIZE_LABELS, addCupsAndStraws, blankAmounts, componentTypeFor, emptyRecipe, filled, toRecipe,
   toTable,
@@ -17,7 +17,6 @@ export { emptyRecipe };
  * @param {boolean} [props.readOnly]
  */
 export default function RecipeIngredientsEditor({ value, inventory, onChange = () => {}, disabled = false, readOnly = false }) {
-  const idPrefix = useId();
   const [editTable, setEditTable] = useState(() => toTable(value || emptyRecipe()));
   const table = readOnly ? toTable(value || emptyRecipe()) : editTable;
 
@@ -143,38 +142,39 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
     ));
   }
 
+  const hasIngredient = ingredientRows.some(({ row }) => row.inventoryId !== "");
   const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
 
   return (
     <div className="recipe-editor">
       {/* The drink's own ingredients, in a tinted card so they stand apart from the extras below. */}
       <div className="recipe-main">
-        <p className="recipe-main-title" id={`${idPrefix}-main`}>Main ingredients</p>
         <div className="recipe-table-wrap">
-          <table className="recipe-table" aria-labelledby={`${idPrefix}-main`}>
-            {ingredientRows.length > 0 && (
-              <thead>
-                <tr>
-                  <th scope="col">Ingredient</th>
-                  {sizeHeaders}
-                  {!readOnly && <th scope="col"><span className="visually-hidden">Remove</span></th>}
-                </tr>
-              </thead>
-            )}
+          {/* The card's title doubles as the first column's header, beside the sizes. */}
+          <table className="recipe-table" aria-label="Base recipe">
+            <thead>
+              <tr>
+                <th scope="col" className="recipe-main-title">Base recipe</th>
+                {ingredientRows.length > 0 && sizeHeaders}
+                {ingredientRows.length > 0 && !readOnly && (
+                  <th scope="col"><span className="visually-hidden">Remove</span></th>
+                )}
+              </tr>
+            </thead>
             <tbody>
               {ingredientRows.map((entry) => baseRow(entry, { kind: "Ingredient", items: ingredientItems }))}
             </tbody>
           </table>
         </div>
         {!readOnly && (
+          // Once an ingredient is chosen, the link gets quieter and drops "(required)".
           <button
             type="button"
-            className="recipe-add-link"
+            className={`recipe-add-link${hasIngredient ? " recipe-add-link-more" : ""}`}
             disabled={disabled}
             onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
           >
-            {/* "(required)" only until the first ingredient is chosen. */}
-            {ingredientRows.some(({ row }) => row.inventoryId !== "")
+            {hasIngredient
               ? "+ Add another ingredient"
               : <>+ Add main ingredient<span className="recipe-add-note">(required)</span></>}
           </button>

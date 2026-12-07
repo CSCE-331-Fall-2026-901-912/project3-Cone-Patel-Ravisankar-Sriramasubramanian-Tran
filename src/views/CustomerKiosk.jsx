@@ -150,6 +150,8 @@ export default function CustomerKiosk({onResetAssistant }) {
       "Tax",
       "Total",
       "Review Order",
+      "Clear Order",
+      "Are you sure you want to clear your cart?",
 
       // Customization popup
 
@@ -674,6 +676,18 @@ export default function CustomerKiosk({onResetAssistant }) {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idleCountdown]);
+
+  function confirmClearOrder() {
+    if (submitting || cart.length === 0) return;
+
+    const confirmed = window.confirm(
+      t("Are you sure you want to clear the entire order?")
+    );
+
+    if (!confirmed) return;
+
+    resetKiosk();
+  }
 
   // Back to a fresh kiosk home screen.
   function resetKiosk() {
@@ -1348,6 +1362,16 @@ export default function CustomerKiosk({onResetAssistant }) {
                 </span>
                 <span>{money(total)}</span>
               </div>
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-block"
+                  disabled={submitting}
+                  onClick={confirmClearOrder}
+                >
+                  {t("Clear Order")}
+                </button>
+              )}
               <button className="btn btn-primary btn-lg" disabled={cart.length === 0} onClick={reviewOrder}>
                 {t("Review Order")}
               </button>

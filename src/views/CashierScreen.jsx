@@ -182,6 +182,13 @@ export default function CashierScreen() {
 
   /** Starts a new order: empties the cart and forgets the rewards customer. */
   function resetOrder() {
+    if (submitting) return;
+
+    if (cart.length > 0 || rewardsCustomer) {
+      const confirmed = window.confirm("Are you sure you want to clear the entire order?");
+      if (!confirmed) return;
+    }
+
     setCart([]);
     clearRewardsCustomer();
   }
@@ -396,7 +403,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
         <aside className="cashier-order" aria-label="Current order">
           <div className="cashier-order-head">
             <h2>Current Order</h2>
-            <button className="btn-link" disabled={cart.length === 0 && !rewardsCustomer} onClick={resetOrder}>
+            <button className="btn-link" disabled={submitting || (cart.length === 0 && !rewardsCustomer)} onClick={resetOrder}>
               Clear
             </button>
           </div>

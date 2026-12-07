@@ -2685,16 +2685,19 @@ h1, h2, .hub-card-title {
 @media (min-width: 1200px) {
   .inline-form.menu-add-form {
     display: grid;
-    grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.2fr) 6.5rem minmax(11rem, 1.4fr) auto auto;
+    grid-template-columns: minmax(7rem, 1.2fr) minmax(8rem, 1.2fr) 5.5rem minmax(10.5rem, 1fr) auto auto;
+    column-gap: 0.65rem;
     align-items: end;
   }
   .menu-add-form h2 { grid-column: 1 / -1; }
   .menu-add-form > .menu-recipe-form-section { grid-column: 1 / -1; grid-row: 3; }
-  .menu-add-form > button.btn-primary { grid-column: 6; grid-row: 2; }
+  .menu-add-form > .menu-form-actions { grid-column: 6; grid-row: 2; }
   .menu-add-form > label,
   .menu-add-form > .menu-form-photo { min-width: 0; }
   .menu-add-form > label input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; }
 }
+/* Cancel and Add side by side. */
+.menu-form-actions { display: flex; gap: 0.5rem; }
 .menu-dialog { width: min(480px, 100%); }
 .menu-recipe-name {
   padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;

@@ -908,6 +908,17 @@ function MenuTab() {
     }
   }
 
+  /**
+   * Empties the Add a drink form: name, price, photo and recipe (Cancel, or after adding).
+   * @param {string} [category] Category to keep for the next drink.
+   */
+  function clearAddForm(category = "") {
+    setForm({ ...EMPTY_MENU_FORM, category, recipe: standardRecipe ?? emptyRecipe() });
+    setRecipeFormKey((key) => key + 1); // start the next drink's recipe table fresh
+    setRecipeOpen(false);
+    clearNewPhoto();
+  }
+
   async function add(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
@@ -930,10 +941,7 @@ function MenuTab() {
         }
       }
       setMenu((list) => [...list, item]);
-      setForm({ ...EMPTY_MENU_FORM, category: form.category, recipe: standardRecipe ?? emptyRecipe() });
-      setRecipeFormKey((key) => key + 1); // start the next drink's recipe table fresh
-      setRecipeOpen(false);
-      clearNewPhoto();
+      clearAddForm(form.category);
       show(
         photoNote.startsWith(",") ? "error" : "success",
         item.available
@@ -1042,7 +1050,7 @@ function MenuTab() {
           <input
             list="menu-categories"
             value={form.category}
-            placeholder="Choose or type a category"
+            placeholder="Choose or type"
             onChange={(e) => setForm({ ...form, category: e.target.value })}
             maxLength={50}
             required
@@ -1093,7 +1101,7 @@ function MenuTab() {
         </div>
         <label className="toggle menu-form-check">
           <input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} />
-          Available now
+          Available
         </label>
         <div className="menu-recipe-form-section">
           <button
@@ -1118,9 +1126,14 @@ function MenuTab() {
             </div>
           )}
         </div>
-        <button className="btn btn-primary" disabled={adding}>
-          {adding ? "Adding…" : "Add"}
-        </button>
+        <div className="menu-form-actions">
+          <button type="button" className="btn" disabled={adding} onClick={() => clearAddForm()}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" disabled={adding}>
+            {adding ? "Adding…" : "Add"}
+          </button>
+        </div>
       </form>
       <datalist id="menu-categories">
         {categories.map((c) => (

@@ -3297,3 +3297,23 @@ h1, h2, .hub-card-title {
   .kitchen .kitchen-toolbar .kitchen-filter select,
   .kitchen .kitchen-toolbar .kitchen-sort select { width: 100%; max-width: none; min-width: 0; }
 }
+
+.assistant-clear {
+  background: #f5ebe5;
+  color: #58392f;
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.assistant-clear:hover {
+  background: #ead8cd;
+}
+
+.assistant-clear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

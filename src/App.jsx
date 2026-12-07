@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { refreshOrders } from "./data/orders.js";
 import { Routes, Route } from "react-router-dom";
 import PortalHub from "./views/PortalHub.jsx";
@@ -15,6 +15,8 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
  * every page.
  */
 export default function App() {
+  const [chatResetKey, setChatResetKey] = useState(0);
+  function resetAssistant() { setChatResetKey((previous) => previous + 1);}
   useEffect(() => {
     // Refresh cached database orders for Manager, Kitchen, and Cashier.
     const sync = () => refreshOrders().catch((error) => console.warn("Order sync:", error.message));
@@ -49,8 +51,8 @@ export default function App() {
         path="/kiosk"
         element={
           <>
-            <CustomerKiosk />
-            <AssistantChat />
+            <CustomerKiosk onResetAssistant={resetAssistant}/>
+            <AssistantChat key={chatResetKey}/>
           </>
         }
       />

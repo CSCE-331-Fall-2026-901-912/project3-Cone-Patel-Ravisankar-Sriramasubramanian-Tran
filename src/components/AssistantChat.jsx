@@ -54,6 +54,13 @@ export default function AssistantChat() {
     }
   }
 
+  function clearChat() {
+    setMessages([STARTER]);
+    setDraft("");
+    setError("");
+    inputRef.current?.focus();
+  }
+
   return (
     <div className="assistant-widget">
       {open && (
@@ -62,6 +69,14 @@ export default function AssistantChat() {
             <div><strong>🧋 Boba Buddy</strong><span>Your Boba Bliss assistant</span></div>
             <button type="button" aria-label="Close chat" onClick={() => setOpen(false)}>×</button>
           </header>
+          <button
+            type="button"
+            className="assistant-clear"
+            onClick={clearChat}
+            disabled={loading}
+          >
+            Clear Conversation
+          </button>
           <div className="assistant-conversation" role="log" aria-live="polite" aria-relevant="additions text">
             {messages.map((item, index) => (
               <p key={index} className={`assistant-message assistant-message-${item.role}`}>{item.content}</p>

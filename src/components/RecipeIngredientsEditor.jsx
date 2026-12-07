@@ -52,7 +52,12 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
     });
   }
 
-  function itemSelect({ value: selected, label, onSelect, allowNone }) {
+  /**
+   * Inventory dropdown.
+   * @param {object} options
+   * @param {object[]} [options.items] Items to list (all inventory by default).
+   */
+  function itemSelect({ value: selected, label, onSelect, allowNone, items = inventory }) {
     return (
       <select
         aria-label={label}
@@ -65,10 +70,54 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
       >
         <option value="">Not set</option>
         {allowNone && <option value={NONE}>Nothing</option>}
-        {inventory.map((item) => (
+        {items.map((item) => (
           <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
         ))}
       </select>
+    );
+  }
+
+  // Cups and straws (every drink needs them) are kept apart from the drink's
+  // own ingredients, in their own section; each list only offers its own kind.
+  const isUtensil = (row) => row.componentType === "cup" || row.componentType === "straw";
+  const utensilItems = inventory.filter((item) => componentTypeFor(item) !== "ingredient");
+  const ingredientItems = inventory.filter((item) => componentTypeFor(item) === "ingredient");
+  // Rows keep their place in table.base so edits and removals hit the right one.
+  const ingredientRows = table.base.map((row, index) => ({ row, index })).filter(({ row }) => !isUtensil(row));
+  const utensilRows = table.base.map((row, index) => ({ row, index })).filter(({ row }) => isUtensil(row));
+  const utensilsNotSet = SIZE_LABELS.reduce((count, size) => count +
+    ["cup", "straw"].filter((type) =>
+      !table.base.some((row) => row.componentType === type && filled(row.amounts[size]))
+    ).length, 0);
+
+  /** One row of the base recipe: an item, its amount per size, and a remove button. */
+  function baseRow({ row, index }, { kind, items }) {
+    const name = row.inventoryId === "" ? `${kind} ${index + 1}` : itemName(row.inventoryId);
+    return (
+      <tr key={index}>
+        <th scope="row">
+          {readOnly ? name : itemSelect({
+            value: row.inventoryId,
+            label: `${kind} ${index + 1}`,
+            items,
+            onSelect: (id) => setBaseRow(index, { inventoryId: id, componentType: componentTypeFor(findItem(id)) }),
+          })}
+        </th>
+        {amountCells(row, name, (amounts) => setBaseRow(index, { amounts }))}
+        {!readOnly && (
+          <td>
+            <button
+              type="button"
+              className="recipe-remove"
+              aria-label={`Remove ${name}`}
+              disabled={disabled}
+              onClick={() => change({ ...table, base: table.base.filter((_, i) => i !== index) })}
+            >
+              ✕
+            </button>
+          </td>
+        )}
+      </tr>
     );
   }
 
@@ -100,7 +149,41 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
       <div className="recipe-table-wrap">
         <table className="recipe-table">
           <caption>Each drink uses</caption>
-          {table.base.length > 0 && (
+          {ingredientRows.length > 0 && (
+            <thead>
+              <tr>
+                <th scope="col">Ingredient</th>
+                {sizeHeaders}
+                {!readOnly && <th scope="col"><span className="visually-hidden">Remove</span></th>}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {ingredientRows.map((entry) => baseRow(entry, { kind: "Ingredient", items: ingredientItems }))}
+          </tbody>
+        </table>
+      </div>
+      {!readOnly && (
+        <div className="recipe-add-row">
+          <button
+            type="button"
+            className="btn btn-small recipe-add"
+            disabled={disabled}
+            onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
+          >
+            + Add ingredient
+          </button>
+          <span className="recipe-add-note">Main ingredients (required)</span>
+        </div>
+      )}
+
+      <details className="recipe-choices">
+        <summary>
+          Cups &amp; straws
+          {utensilsNotSet > 0 && <span className="recipe-not-set"> · {utensilsNotSet} not set</span>}
+        </summary>
+        <div className="recipe-table-wrap">
+          <table className="recipe-table">
             <thead>
               <tr>
                 <th scope="col">Item</th>
@@ -108,49 +191,22 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
                 {!readOnly && <th scope="col"><span className="visually-hidden">Remove</span></th>}
               </tr>
             </thead>
-          )}
-          <tbody>
-            {table.base.map((row, index) => {
-              const name = row.inventoryId === "" ? `ingredient ${index + 1}` : itemName(row.inventoryId);
-              return (
-                <tr key={index}>
-                  <th scope="row">
-                    {readOnly ? name : itemSelect({
-                      value: row.inventoryId,
-                      label: `Ingredient ${index + 1}`,
-                      onSelect: (id) => setBaseRow(index, { inventoryId: id, componentType: componentTypeFor(findItem(id)) }),
-                    })}
-                  </th>
-                  {amountCells(row, name, (amounts) => setBaseRow(index, { amounts }))}
-                  {!readOnly && (
-                    <td>
-                      <button
-                        type="button"
-                        className="recipe-remove"
-                        aria-label={`Remove ${name}`}
-                        disabled={disabled}
-                        onClick={() => change({ ...table, base: table.base.filter((_, i) => i !== index) })}
-                      >
-                        ✕
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {!readOnly && (
-        <button
-          type="button"
-          className="btn btn-small recipe-add"
-          disabled={disabled}
-          onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
-        >
-          + Add ingredient
-        </button>
-      )}
+            <tbody>
+              {utensilRows.map((entry) => baseRow(entry, { kind: "Cup or straw", items: utensilItems }))}
+            </tbody>
+          </table>
+        </div>
+        {!readOnly && (
+          <button
+            type="button"
+            className="btn btn-small recipe-add"
+            disabled={disabled}
+            onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "cup", amounts: blankAmounts() }] })}
+          >
+            + Add cup or straw
+          </button>
+        )}
+      </details>
 
       {CHOICE_GROUPS.map(({ type, title, values }) => {
         const notSet = values.filter((value) =>

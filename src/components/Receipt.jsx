@@ -62,7 +62,9 @@ export default function Receipt({ order, onClose }) {
           <span>Tax ({(TAX_RATE * 100).toFixed(2)}%)</span><span>{money(order.tax)}</span>
         </div>
         <div className="receipt-row receipt-total"><span>Total</span><span>{money(order.total)}</span></div>
-        <p className="muted small">Paid by {order.payment}</p>
+        <p className="muted small">
+          {order.payAtCounter ? `Pay ${money(order.total)} in cash at the counter` : `Paid by ${order.payment}`}
+        </p>
         {order.rewards && (
           <div className="receipt-rewards muted small">
             <div className="receipt-row"><span>Rewards member</span><span>{order.rewards.maskedEmail}</span></div>

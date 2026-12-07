@@ -2767,6 +2767,27 @@ h1, h2, .hub-card-title {
 .recipe-choices > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 .recipe-choices[open] { padding-bottom: 0.5rem; }
 .recipe-not-set { font-size: 0.85rem; font-weight: 500; color: #A2301F; }
+/* On wider screens the status has its own column (the inline copy is for phones). */
+.recipe-status-inline { display: none; }
+/* Status column: "Default" in quiet text, "Adjusted" stands out with a Reset link. */
+.recipe-table .recipe-status { width: 5.5rem; white-space: nowrap; }
+.recipe-status-default { font-size: 0.82rem; color: #86675C; }
+.recipe-status-adjusted { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; font-weight: 700; color: #7A4B37; }
+.recipe-reset {
+  padding: 0.35rem 0.15rem;
+  margin: -0.35rem -0.15rem;
+  border: 0;
+  background: none;
+  color: #86675C;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #E8C4BC;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.recipe-reset:hover { color: #7A4B37; text-decoration-color: currentColor; }
+.recipe-reset:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .recipe-table-wrap { overflow-x: auto; }
 .recipe-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .recipe-table caption { text-align: left; font-weight: 700; padding-bottom: 0.3rem; }
@@ -2832,6 +2853,14 @@ h1, h2, .hub-card-title {
   .recipe-dialog { padding-left: 1rem; padding-right: 1rem; }
   .recipe-choices .recipe-table tbody th { width: 3.5rem; line-height: 1.2; font-size: 0.78rem; }
   .recipe-table thead th { font-size: 0.72rem; }
+  /* Status moves under the choice name, so the amounts keep their room. */
+  .recipe-table .recipe-status { display: none; }
+  .recipe-status-inline { display: block; margin-top: 0.1rem; font-weight: 400; }
+  .recipe-status-inline .recipe-status-default,
+  .recipe-status-inline .recipe-status-adjusted { font-size: 0.7rem; }
+  .recipe-status-inline .recipe-status-adjusted { flex-wrap: wrap; gap: 0 0.3rem; }
+  /* Columns don't line up across tables on phones anyway; give the room to the amounts. */
+  .recipe-table .recipe-spacer { display: none; }
 }
 .recipe-drink-summary { display: flex; align-items: center; gap: 1rem; }
 .recipe-drink-summary img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; }

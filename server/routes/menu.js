@@ -395,6 +395,34 @@ async function saveRecipe(client, id, recipe) {
   return missing;
 }
 
+    // GET /api/menu/recipe-defaults - the shop's standard sugar, ice and topping
+    // amounts: the mappings of the first drink with a complete, verified recipe.
+    // New recipes start from these, and the editor marks values that differ.
+    router.get("/recipe-defaults", requireRole("manager"), async (req, res) => {
+      try {
+        if (!await recipeSchemaReady(pool)) return res.json({ customizations: [] });
+        const verified = await pool.query(
+          "SELECT menu_id FROM menu_recipe_status WHERE verified ORDER BY menu_id"
+        );
+        const ids = verified.rows.map((row) => Number(row.menu_id));
+        const recipes = await readRecipes(pool, ids);
+        for (const id of ids) {
+          let recipe;
+          try {
+            recipe = normalizeRecipe(recipes.get(id));
+          } catch {
+            continue; // a malformed saved recipe can't be the standard
+          }
+          if (missingRecipeParts(recipe).length === 0) {
+            return res.json({ menuId: id, customizations: recipe.customizations });
+          }
+        }
+        res.json({ customizations: [] });
+      } catch (error) {
+        sendError(res, error, "Unable to retrieve default recipe amounts");
+      }
+    });
+
     // GET /api/menu/:id/recipe - legacy recipe plus any configured size/customization data.
     router.get("/:id/recipe", requireRole("manager"), async (req, res) => {
       try {

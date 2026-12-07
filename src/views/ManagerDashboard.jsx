@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
 import {
-  fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem, fetchMenuRecipe,
+  fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem, fetchRecipeDefaults,
   fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
 } from "../data/menuApi.js";
 import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
@@ -816,29 +816,28 @@ function MenuTab() {
   const [recipeDrink, setRecipeDrink] = useState(null);
   const [recipeInventory, setRecipeInventory] = useState([]);
   const [recipeInventoryError, setRecipeInventoryError] = useState("");
-  // New drinks start with the shop's usual sugar, ice and topping amounts,
-  // copied from an existing drink; only the drink's own ingredients are left to fill in.
-  const [standardRecipe, setStandardRecipe] = useState(null);
+  // The shop's standard sugar, ice and topping amounts (from the server). New
+  // drinks start with them, so only the drink's own ingredients are left to
+  // fill in; the recipe editor marks each choice as Default or Adjusted.
+  const [recipeDefaults, setRecipeDefaults] = useState(null);
+  const standardRecipe = recipeDefaults?.length ? { ...emptyRecipe(), customizations: recipeDefaults } : null;
   const formRef = useRef(form);
   formRef.current = form;
-  const firstDrinkId = menu[0]?.id;
 
   useEffect(() => {
-    if (firstDrinkId == null || standardRecipe) return undefined;
     let active = true;
-    fetchMenuRecipe(firstDrinkId).then(({ recipe }) => {
-      if (!active || !recipe?.customizations?.length) return;
-      const standard = { ...emptyRecipe(), customizations: recipe.customizations };
-      setStandardRecipe(standard);
+    fetchRecipeDefaults().then((customizations) => {
+      if (!active || !customizations.length) return;
+      setRecipeDefaults(customizations);
       // Only fill in the form if the manager hasn't started on the recipe yet.
       const current = formRef.current.recipe;
       if (!current.customizations.length && current.sizes.every((entry) => !entry.ingredients.length)) {
-        setForm((latest) => ({ ...latest, recipe: standard }));
+        setForm((latest) => ({ ...latest, recipe: { ...emptyRecipe(), customizations } }));
         setRecipeFormKey((key) => key + 1);
       }
-    }).catch(() => {}); // without it, new drinks just start with an empty recipe
+    }).catch(() => {}); // without them, new drinks just start with an empty recipe
     return () => { active = false; };
-  }, [firstDrinkId, standardRecipe]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1125,6 +1124,7 @@ function MenuTab() {
                 key={recipeFormKey}
                 value={form.recipe}
                 inventory={recipeInventory}
+                defaults={recipeDefaults}
                 onChange={(recipe) => setForm((current) => ({ ...current, recipe }))}
                 disabled={adding}
               />
@@ -1341,6 +1341,7 @@ function MenuTab() {
         <RecipeDialog
           drink={recipeDrink}
           inventory={recipeInventory}
+          defaults={recipeDefaults}
           onClose={() => setRecipeDrink(null)}
           onMessage={show}
         />

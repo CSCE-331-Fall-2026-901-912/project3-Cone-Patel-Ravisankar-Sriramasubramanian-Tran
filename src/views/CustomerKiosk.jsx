@@ -41,13 +41,12 @@ function greeting(hour = new Date().getHours()) {
  * take the preference quiz, review and place card orders, and optionally sign
  * in to rewards. All visible text goes through t() for the language picker.
  */
-export default function CustomerKiosk({onResetAssistant }) {
+export default function CustomerKiosk({onResetAssistant, language, setLanguage}) {
   const [menu, setMenu] = useState([]);
   const [category, setCategory] = useState("");
   const [loading, setLoading] = useState(true);
   const [menuError, setMenuError] = useState("");
   const [search, setSearch] = useState("");
-  const [language, setLanguage] = useState("EN");
   const [translations, setTranslations] = useState({});
   const [translationLoading, setTranslationLoading] = useState(false);
   const [popular, setPopular] = useState([]); // best sellers for the front page

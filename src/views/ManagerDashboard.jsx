@@ -1127,9 +1127,12 @@ function MenuTab() {
           )}
         </div>
         <div className="menu-form-actions">
-          <button type="button" className="btn" disabled={adding} onClick={() => clearAddForm()}>
-            Cancel
-          </button>
+          {/* Only once something has been entered (the category is kept between drinks). */}
+          {(form.name.trim() || form.price !== "" || newPhoto) && (
+            <button type="button" className="btn" disabled={adding} onClick={() => clearAddForm()}>
+              Cancel
+            </button>
+          )}
           <button className="btn btn-primary" disabled={adding}>
             {adding ? "Adding…" : "Add"}
           </button>

@@ -6,7 +6,7 @@ import {
   withImageVersions,
 } from "../services/menuImages.js";
 import {
-  isCompleteRecipe, normalizeRecipe, RECIPE_SIZES,
+  isCompleteRecipe, missingRecipeParts, normalizeRecipe, RECIPE_SIZES,
 } from "../services/recipeInventory.js";
 
 // Manager menu management backed by the menu table.
@@ -449,8 +449,11 @@ async function saveRecipe(client, id, recipe) {
         }
         const current = await readRecipe(client, id, true);
         const normalized = normalizeRecipe(current);
-        if (!isCompleteRecipe(normalized)) {
-          throw invalid("Configure all sizes, sugar levels, ice preferences, and topping mappings before verifying");
+        const missing = missingRecipeParts(normalized);
+        if (missing.length) {
+          const shown = missing.slice(0, 6).join(", ");
+          const more = missing.length > 6 ? ` and ${missing.length - 6} more` : "";
+          throw invalid(`Add these before verifying: ${shown}${more}`);
         }
         await client.query(
           `INSERT INTO menu_recipe_status

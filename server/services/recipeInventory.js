@@ -109,21 +109,34 @@ export function normalizeRecipe(input) {
   };
 }
 
-export function isCompleteRecipe(recipe) {
-  if (recipe.sizes.some((entry) =>
-    !entry.ingredients.some((ingredient) => ingredient.componentType === "ingredient") ||
-    !entry.ingredients.some((ingredient) => ingredient.componentType === "cup") ||
-    !entry.ingredients.some((ingredient) => ingredient.componentType === "straw")
-  )) return false;
-  return recipe.sizes.every(({ size }) =>
-    Object.entries(CUSTOMIZATION_OPTIONS).every(([type, values]) =>
-      values.every((value) =>
-        recipe.customizations.some((entry) =>
+/**
+ * What a recipe still needs before it can be verified.
+ * @param {ReturnType<typeof normalizeRecipe>} recipe
+ * @returns {string[]} Readable missing parts, e.g. "Small cup"; empty when complete.
+ */
+export function missingRecipeParts(recipe) {
+  const missing = [];
+  for (const entry of recipe.sizes) {
+    for (const part of ["ingredient", "cup", "straw"]) {
+      if (!entry.ingredients.some((ingredient) => ingredient.componentType === part)) {
+        missing.push(`${entry.size} ${part}`);
+      }
+    }
+  }
+  for (const { size } of recipe.sizes) {
+    for (const [type, values] of Object.entries(CUSTOMIZATION_OPTIONS)) {
+      for (const value of values) {
+        if (!recipe.customizations.some((entry) =>
           entry.size === size && entry.type === type && entry.value === value
-        )
-      )
-    )
-  );
+        )) missing.push(`${size} ${value} ${type}`);
+      }
+    }
+  }
+  return missing;
+}
+
+export function isCompleteRecipe(recipe) {
+  return missingRecipeParts(recipe).length === 0;
 }
 
 /**

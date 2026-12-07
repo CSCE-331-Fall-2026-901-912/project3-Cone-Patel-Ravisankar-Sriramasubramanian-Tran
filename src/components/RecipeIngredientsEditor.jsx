@@ -190,7 +190,7 @@ export default function RecipeIngredientsEditor({
   const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
 
   return (
-    <div className="recipe-editor">
+    <div className={`recipe-editor${defaultTable ? " recipe-editor-defaults" : ""}`}>
       {/* The drink's own ingredients, in a tinted card so they stand apart from the extras below. */}
       <div className="recipe-main">
         <div className="recipe-table-wrap">
@@ -274,10 +274,12 @@ export default function RecipeIngredientsEditor({
                   <thead>
                     <tr>
                       <th scope="col">Choice</th>
-                      {defaultTable && <th scope="col" className="recipe-status">Status</th>}
                       <th scope="col">Uses</th>
                       {sizeHeaders}
-                      {!readOnly && <td className="recipe-spacer" aria-hidden="true" />}
+                      {/* Last column: the status, or an empty one lining the sizes up with Base recipe. */}
+                      {defaultTable
+                        ? <th scope="col" className="recipe-status">Status</th>
+                        : !readOnly && <td className="recipe-spacer" aria-hidden="true" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -293,11 +295,6 @@ export default function RecipeIngredientsEditor({
                               <span className="recipe-status-inline">{choiceStatus(key, rows)}</span>
                             )}
                           </th>
-                          {defaultTable && index === 0 && (
-                            <td className="recipe-status" rowSpan={rows.length}>
-                              {choiceStatus(key, rows)}
-                            </td>
-                          )}
                           <td>
                             {readOnly
                               ? (row.inventoryId === NONE ? "Nothing" : row.inventoryId === "" ? "Not set" : itemName(row.inventoryId))
@@ -309,7 +306,13 @@ export default function RecipeIngredientsEditor({
                               })}
                           </td>
                           {amountCells(row, value, (amounts) => setChoiceRow(key, index, { amounts }))}
-                          {!readOnly && <td className="recipe-spacer" aria-hidden="true" />}
+                          {defaultTable
+                            ? index === 0 && (
+                              <td className="recipe-status" rowSpan={rows.length}>
+                                {choiceStatus(key, rows)}
+                              </td>
+                            )
+                            : !readOnly && <td className="recipe-spacer" aria-hidden="true" />}
                         </tr>
                       ));
                     })}

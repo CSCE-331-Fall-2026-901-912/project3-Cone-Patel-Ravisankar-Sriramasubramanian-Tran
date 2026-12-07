@@ -147,7 +147,8 @@ export default function CustomizeDialog({
           ))}
         </OptionGroup>}
 
-        {choices.ice.length > 0 && <OptionGroup label={t("Ice")}>
+        {/* Only when there's a real choice: Ice Blended is always Regular Ice and Hot drinks are always Hot. */}
+        {choices.ice.length > 1 && <OptionGroup label={t("Ice")}>
           {choices.ice.map((i) => (
             <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
               {t(i)}

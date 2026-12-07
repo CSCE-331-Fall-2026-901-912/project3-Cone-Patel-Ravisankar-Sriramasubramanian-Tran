@@ -5,7 +5,6 @@ import { placeOrder, itemPrice, orderTotals, getActiveOrders, ORDER_KEYS } from 
 import { useLive, money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
 import Receipt from "../components/Receipt.jsx";
-import AddedToBag, { ADDED_TO_BAG_MS } from "../components/AddedToBag.jsx";
 import ClockInOut from "../components/ClockInOut.jsx";
 import CashierRewardsLookup, { checkRedemption, RedeemVerification } from "../components/CashierRewardsLookup.jsx";
 import { sortCategories } from "../data/menu.js";
@@ -54,10 +53,6 @@ export default function CashierScreen() {
   const [customizing, setCustomizing] = useState(null);
   // Order line being edited in the customize dialog (null when adding a new drink).
   const [editingLine, setEditingLine] = useState(null);
-  // Brief full-screen "Added to bag" after a drink is added (a key that restarts it).
-  const [addedToast, setAddedToast] = useState(null);
-  const addedToastTimer = useRef(null);
-  useEffect(() => () => clearTimeout(addedToastTimer.current), []);
   const [cart, setCart] = useState([]);
   const [search, setSearch] = useState("");
   const [pendingPayment, setPendingPayment] = useState(null);
@@ -187,6 +182,13 @@ export default function CashierScreen() {
 
   /** Starts a new order: empties the cart and forgets the rewards customer. */
   function resetOrder() {
+    if (submitting) return;
+
+    if (cart.length > 0 || rewardsCustomer) {
+      const confirmed = window.confirm("Are you sure you want to clear the entire order?");
+      if (!confirmed) return;
+    }
+
     setCart([]);
     clearRewardsCustomer();
   }
@@ -239,9 +241,6 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
       setCart(cart.map((line) => (line.cartId === editingLine.cartId ? { ...item, cartId: line.cartId } : line)));
     } else {
       setCart([...cart, { ...item, cartId: crypto.randomUUID() }]);
-      clearTimeout(addedToastTimer.current);
-      setAddedToast(Date.now());
-      addedToastTimer.current = setTimeout(() => setAddedToast(null), ADDED_TO_BAG_MS);
     }
     closeCustomize();
   }
@@ -404,7 +403,7 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
         <aside className="cashier-order" aria-label="Current order">
           <div className="cashier-order-head">
             <h2>Current Order</h2>
-            <button className="btn-link" disabled={cart.length === 0 && !rewardsCustomer} onClick={resetOrder}>
+            <button className="btn-link" disabled={submitting || (cart.length === 0 && !rewardsCustomer)} onClick={resetOrder}>
               Clear
             </button>
           </div>
@@ -523,7 +522,6 @@ const visibleMenu = query ? menu.filter((d) => d.name.toLowerCase().includes(que
           )}
         </div>
       )}
-      {addedToast && <AddedToBag key={addedToast} />}
       {customizing && (
         <CustomizeDialog
           key={editingLine?.cartId ?? customizing.id}

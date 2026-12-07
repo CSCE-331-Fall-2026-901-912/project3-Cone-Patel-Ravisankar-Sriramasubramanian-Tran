@@ -14,8 +14,8 @@ test("puts categories that aren't in the list last, A to Z", () => {
   assert.deepEqual(sortCategories(new Set(["Specialty", "Milk Tea", "Coffee"])), ["Milk Tea", "Coffee", "Specialty"]);
 });
 
-test("ice blended drinks don't offer Hot while other drinks retain it", () => {
-  assert.deepEqual(iceLevelsForCategory("Ice Blended"), ["No Ice", "Less Ice", "Regular Ice", "Extra Ice"]);
+test("ice blended drinks always use Regular Ice while other drinks keep every level", () => {
+  assert.deepEqual(iceLevelsForCategory("Ice Blended"), ["Regular Ice"]);
   assert.deepEqual(iceLevelsForCategory("Milk Tea"), ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"]);
 });
 

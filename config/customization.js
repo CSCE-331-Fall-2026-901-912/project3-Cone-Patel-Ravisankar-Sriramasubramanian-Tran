@@ -32,7 +32,8 @@ export const TOPPINGS = [
 // Categories whose items offer fewer choices; every other category offers
 // them all. false = not offered at all.
 const CATEGORY_CHOICES = {
-  "Ice Blended": { ice: ICE_LEVELS.filter((level) => level !== "Hot") },
+  // Blended with a set amount of ice, so there's no ice choice.
+  "Ice Blended": { ice: ["Regular Ice"] },
   Hot: { ice: ["Hot"] },
   Others: { sizes: false, sugar: false, toppings: false, ice: ICE_LEVELS.filter((level) => level !== "Hot") },
   Snack: { sizes: false, sugar: false, ice: false, toppings: false, cupAndStraw: false },

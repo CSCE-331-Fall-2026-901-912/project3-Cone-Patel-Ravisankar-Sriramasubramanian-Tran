@@ -3024,7 +3024,7 @@ h1, h2, .hub-card-title {
 .kiosk .kiosk-header h1 { font-size: 2.5rem; line-height: 1.1; }
 .kiosk .kiosk-header .kiosk-tagline {
   margin: 0.2rem 0 0;
-  color: #98634B;
+  color: #8F5D47;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -3438,4 +3438,24 @@ h1, h2, .hub-card-title {
   .kitchen .kitchen-toolbar .kitchen-sort label { font-size: 0.8rem; text-align: left; }
   .kitchen .kitchen-toolbar .kitchen-filter select,
   .kitchen .kitchen-toolbar .kitchen-sort select { width: 100%; max-width: none; min-width: 0; }
+}
+
+.assistant-clear {
+  background: #f5ebe5;
+  color: #58392f;
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.assistant-clear:hover {
+  background: #ead8cd;
+}
+
+.assistant-clear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

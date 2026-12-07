@@ -1,0 +1,106 @@
+/* Kiosk payment step: choose card or cash, then a card reader or cash note. */
+
+.kiosk-payment {
+  width: min(560px, 100%);
+  text-align: center;
+  align-items: stretch;
+}
+
+.kiosk-payment h2 { margin: 0; }
+
+.kiosk-payment-total {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.kiosk-payment-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.kiosk-payment-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 150px;
+  padding: 1.25rem 1rem;
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.kiosk-payment-option:hover,
+.kiosk-payment-option:focus-visible {
+  border-color: var(--primary);
+  background: #FCEDE7;
+}
+
+.kiosk-payment-option:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.kiosk-payment-icon { font-size: 2.6rem; line-height: 1; }
+.kiosk-payment-name { font-size: 1.3rem; font-weight: 700; }
+
+/* A simple card reader drawing */
+.kiosk-card-reader {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 160px;
+  padding: 1rem 0.75rem 1.25rem;
+  background: #3A2E2A;
+  border-radius: 18px;
+}
+
+.kiosk-card-reader-screen {
+  width: 100%;
+  padding: 0.6rem 0;
+  background: #CFE6D2;
+  border-radius: 8px;
+  color: #1E3B23;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kiosk-card-reader-slot {
+  width: 70%;
+  height: 8px;
+  background: #1C1513;
+  border-radius: 4px;
+}
+
+.kiosk-card-reader-busy .kiosk-card-reader-screen {
+  animation: kiosk-card-reader-blink 0.8s ease-in-out infinite;
+}
+
+@keyframes kiosk-card-reader-blink {
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-card-reader-busy .kiosk-card-reader-screen { animation: none; }
+}
+
+.kiosk-payment-error { color: var(--late); font-weight: 600; margin: 0; }
+
+@media (max-width: 520px) {
+  .kiosk-payment-options { grid-template-columns: 1fr; }
+}
+
+/* Confirmation screen note for cash orders */
+.kiosk-pay-at-counter {
+  padding: 0.6rem 1.1rem;
+  background: #FCEDE7;
+  border: 2px solid var(--primary);
+  border-radius: 14px;
+  font-size: 1.15rem;
+}

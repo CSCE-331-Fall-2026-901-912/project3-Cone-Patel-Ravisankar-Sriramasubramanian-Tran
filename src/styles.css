@@ -2709,7 +2709,6 @@ h1, h2, .hub-card-title {
 .recipe-dialog { width: min(620px, 100%); }
 .menu-recipe-form-section { min-width: 0; }
 .menu-recipe-form-body { margin-top: 0.75rem; }
-.recipe-choices > summary { cursor: pointer; font-weight: 700; padding: 0.35rem 0; }
 .recipe-editor { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
 /* Main ingredients: a soft tinted card, apart from the extras below. */
 .recipe-main {
@@ -2726,14 +2725,48 @@ h1, h2, .hub-card-title {
 .recipe-main .recipe-table thead th.recipe-main-title { font-size: 1rem; font-weight: 800; color: #5A3527; }
 .recipe-main .recipe-table select,
 .recipe-main .recipe-table input:not(:disabled) { background: #fff; }
+/* Extras below the card: same side padding as the card (plus its 1px border),
+   so titles, tables and links line up with "Base recipe". */
+.recipe-extras { display: flex; flex-direction: column; min-width: 0; padding: 0 calc(0.9rem + 1px); }
 .recipe-extras-title {
-  margin: 0.6rem 0 0;
-  font-size: 0.8rem;
+  margin: 0.35rem 0 0.15rem 0.3rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #86675C;
 }
+/* Each extra: a light, compact row that opens into its table. */
+.recipe-choices { border-top: 1px solid #F0E2DA; }
+.recipe-choices > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0 0.3rem;
+  list-style: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #5A3527;
+  cursor: pointer;
+}
+.recipe-choices > summary::-webkit-details-marker { display: none; }
+/* Small chevron that turns when the section opens. */
+.recipe-choices > summary::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 0.15rem;
+  border-right: 2px solid #98634B;
+  border-bottom: 2px solid #98634B;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.recipe-choices[open] > summary::before { transform: rotate(45deg); }
+.recipe-choices > summary:hover { color: #7A4B37; }
+.recipe-choices > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.recipe-choices[open] { padding-bottom: 0.5rem; }
+.recipe-not-set { font-size: 0.85rem; font-weight: 500; color: #A2301F; }
 .recipe-table-wrap { overflow-x: auto; }
 .recipe-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .recipe-table caption { text-align: left; font-weight: 700; padding-bottom: 0.3rem; }
@@ -2776,19 +2809,23 @@ h1, h2, .hub-card-title {
 .recipe-add-link:hover { text-decoration-color: currentColor; }
 .recipe-add-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .recipe-add-link:disabled { opacity: 0.55; cursor: not-allowed; }
-.recipe-choices .recipe-add-link { margin-top: 0; margin-bottom: 0; }
-/* inline-block keeps the link's underline off the note. */
-/* "+ Add another ingredient": smaller and lighter once the base has an ingredient. */
+.recipe-choices .recipe-add-link { margin: -0.2rem 0 -0.3rem 0.05rem; font-size: 0.88rem; }
+/* Empty column under the remove buttons, so size columns line up across tables. */
+.recipe-table .recipe-spacer,
+.recipe-table .recipe-remove-cell { width: calc(30px + 0.6rem); } /* button + cell padding */
+.recipe-table thead .recipe-spacer { border-top: 0; }
 /* Line the link up with the table's cell padding. */
 .recipe-main .recipe-add-link { margin-left: 0.05rem; }
+/* "+ Add another ingredient": smaller and lighter once the base has an ingredient. */
 .recipe-add-link.recipe-add-link-more { font-size: 0.88rem; font-weight: 600; color: #86675C; text-decoration-color: #E8C4BC; }
+/* inline-block keeps the link's underline off the note. */
 .recipe-add-note { display: inline-block; margin-left: 0.25em; font-weight: 500; color: #86675C; }
-.recipe-choices { border-top: 1px solid var(--border); padding-top: 0.25rem; }
-.recipe-not-set { color: #A2301F; font-weight: 600; }
 @media (max-width: 600px) {
   .recipe-table { font-size: 0.85rem; }
   .recipe-table th,
   .recipe-table td { padding: 0.2rem; }
+  .recipe-table .recipe-spacer,
+  .recipe-table .recipe-remove-cell { width: calc(30px + 0.4rem); }
   .recipe-table .recipe-amount { width: 2.9rem; }
   .recipe-editor .recipe-table input { min-width: 2.6rem; padding: 0.2rem 0.25rem; }
   .recipe-editor .recipe-table select { width: 5.5rem; min-width: 0; }

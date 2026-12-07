@@ -161,7 +161,7 @@ export default function AssistantChat({language = "EN"}) {
             <input id="assistant-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={1200} placeholder={t("Ask about the menu…")} disabled={loading} />
             <button type="submit" disabled={!draft.trim() || loading} aria-label={t("Send message")}>{t("Send")}</button>
           </form>
-          <p className="assistant-disclaimer">AI replies may be inaccurate. Confirm allergens and ingredients with staff. Don't share personal information.</p>
+          <p className="assistant-disclaimer">{t("AI replies may be inaccurate. Confirm allergens and ingredients with staff. Don't share personal information.")}</p>
         </section>
       )}
       <button

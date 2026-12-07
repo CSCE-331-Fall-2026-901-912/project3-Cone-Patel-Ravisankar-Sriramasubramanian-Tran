@@ -924,7 +924,7 @@ function MenuTab() {
     if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
     setAdding(true);
     try {
-      let item = await createMenuItem({
+      let { item, missing } = await createMenuItem({
         name: form.name,
         category: form.category,
         price: Number(form.price),
@@ -942,11 +942,16 @@ function MenuTab() {
       }
       setMenu((list) => [...list, item]);
       clearAddForm(form.category);
+      // A complete recipe is verified on save, so the only reasons a new drink
+      // isn't on sale are an unfinished recipe or Available being unchecked.
+      const shown = missing.slice(0, 6).join(", ") + (missing.length > 6 ? ` and ${missing.length - 6} more` : "");
       show(
         photoNote.startsWith(",") ? "error" : "success",
         item.available
           ? `Added ${item.name}${photoNote}. It's now on the kiosk and cashier menus.`
-          : `Added ${item.name}${photoNote} as unavailable. Complete and verify its recipe, then turn it on when it's ready to sell.`
+          : missing.length
+            ? `Added ${item.name}${photoNote} as unavailable. Its recipe still needs: ${shown}. Open its recipe to finish it.`
+            : `Added ${item.name}${photoNote} as unavailable. Turn it on when it's ready to sell.`
       );
     } catch (error) {
       show("error", error.message);

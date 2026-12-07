@@ -329,6 +329,21 @@ async function readRecipes(client, ids) {
   return recipes;
 }
 
+/**
+ * A short readable list of missing recipe parts (first six, then "and N more").
+ * @param {string[]} missing From missingRecipeParts.
+ */
+function listMissing(missing) {
+  const more = missing.length > 6 ? ` and ${missing.length - 6} more` : "";
+  return `${missing.slice(0, 6).join(", ")}${more}`;
+}
+
+/**
+ * Replaces a drink's recipe and mappings. A complete recipe entered by the
+ * manager counts as verified (it can be sold right away); an incomplete one is
+ * saved as a draft that still needs finishing.
+ * @returns {Promise<string[]>} What the recipe is still missing (empty = verified).
+ */
 async function saveRecipe(client, id, recipe) {
   const inventoryIds = [
     ...recipe.sizes.flatMap((size) => size.ingredients.map((ingredient) => ingredient.inventoryId)),
@@ -367,14 +382,17 @@ async function saveRecipe(client, id, recipe) {
       );
     }
   }
+  const missing = missingRecipeParts(recipe);
+  const verified = missing.length === 0;
   await client.query(
     `INSERT INTO menu_recipe_status (menu_id, verified, estimated, estimate_note, updated_at)
-     VALUES ($1, FALSE, TRUE, $2, CURRENT_TIMESTAMP)
+     VALUES ($1, $2, NOT $2, $3, CURRENT_TIMESTAMP)
      ON CONFLICT (menu_id) DO UPDATE
-     SET verified = FALSE, estimated = TRUE, estimate_note = EXCLUDED.estimate_note,
-         updated_at = CURRENT_TIMESTAMP`,
-    [id, "Manager-edited recipe; review the saved quantities before verification."]
+     SET verified = EXCLUDED.verified, estimated = EXCLUDED.estimated,
+         estimate_note = EXCLUDED.estimate_note, updated_at = CURRENT_TIMESTAMP`,
+    [id, verified, verified ? null : "Recipe draft; finish it to sell this drink."]
   );
+  return missing;
 }
 
     // GET /api/menu/:id/recipe - legacy recipe plus any configured size/customization data.
@@ -407,10 +425,11 @@ async function saveRecipe(client, id, recipe) {
         const config = await client.query(
           "SELECT deductions_enabled FROM recipe_inventory_config WHERE singleton = TRUE FOR SHARE"
         );
-        if (config.rows[0]?.deductions_enabled === true) {
-          const error = new Error("Disable automatic inventory deductions before editing a recipe");
-          error.status = 409;
-          throw error;
+        // While deductions are on, every drink needs a complete recipe, so only
+        // complete edits are accepted (they're saved as verified right away).
+        const missing = missingRecipeParts(recipe);
+        if (config.rows[0]?.deductions_enabled === true && missing.length) {
+          throw invalid(`Add these before saving: ${listMissing(missing)}`);
         }
         const exists = await client.query("SELECT 1 FROM menu WHERE menu_id = $1 FOR UPDATE", [id]);
         if (!exists.rowCount) {
@@ -420,7 +439,7 @@ async function saveRecipe(client, id, recipe) {
         await saveRecipe(client, id, recipe);
         const saved = await readRecipe(client, id, true);
         await client.query("COMMIT");
-        res.json({ recipe: saved });
+        res.json({ recipe: saved, missing });
       } catch (error) {
         if (client) await client.query("ROLLBACK").catch(() => {});
         sendError(res, error, "Unable to save recipe");
@@ -450,11 +469,7 @@ async function saveRecipe(client, id, recipe) {
         const current = await readRecipe(client, id, true);
         const normalized = normalizeRecipe(current);
         const missing = missingRecipeParts(normalized);
-        if (missing.length) {
-          const shown = missing.slice(0, 6).join(", ");
-          const more = missing.length > 6 ? ` and ${missing.length - 6} more` : "";
-          throw invalid(`Add these before verifying: ${shown}${more}`);
-        }
+        if (missing.length) throw invalid(`Add these before verifying: ${listMissing(missing)}`);
         await client.query(
           `INSERT INTO menu_recipe_status
             (menu_id, verified, estimated, estimate_note, updated_at)
@@ -813,24 +828,16 @@ router.post("/", requireRole("manager"), async (req, res) => {
     const { name, category, price, available = true } = readFields(req.body, { partial: false });
     const hasRecipe = req.body?.recipe !== undefined;
     const recipe = hasRecipe ? normalizeRecipe(req.body.recipe) : null;
-    let canSell = Boolean(recipe && available && isCompleteRecipe(recipe));
+    // A complete recipe is saved as verified, so the drink can go on sale right
+    // away (even with deductions on); otherwise it waits, unavailable.
+    const missing = recipe ? missingRecipeParts(recipe) : [];
+    const canSell = Boolean(recipe && available && missing.length === 0);
     client = await pool.connect();
     await client.query("BEGIN");
     if (recipe && !await recipeSchemaReady(client)) {
       const error = new Error("Apply the reviewed recipe inventory migration before adding drinks with recipes");
       error.status = 503;
       throw error;
-    }
-    if (recipe) {
-      const settings = await client.query(
-        "SELECT deductions_enabled FROM recipe_inventory_config WHERE singleton = TRUE FOR SHARE"
-      );
-      if (!settings.rowCount) {
-        const error = new Error("Recipe inventory settings are unavailable");
-        error.status = 503;
-        throw error;
-      }
-      if (settings.rows[0]?.deductions_enabled === true) canSell = false;
     }
     await ensureUniqueName(client, name);
     const inserted = await client.query(
@@ -842,7 +849,7 @@ router.post("/", requireRole("manager"), async (req, res) => {
     if (recipe) await saveRecipe(client, inserted.rows[0].menu_id, recipe);
     const item = await findMenuItem(client, inserted.rows[0].menu_id);
     await client.query("COMMIT");
-    res.status(201).json({ item });
+    res.status(201).json({ item, missing });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     sendError(res, error, "Unable to add menu item");

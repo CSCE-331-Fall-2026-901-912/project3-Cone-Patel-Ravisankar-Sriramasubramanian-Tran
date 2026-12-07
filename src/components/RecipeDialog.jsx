@@ -41,7 +41,7 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
     setBusy(true);
     setError("");
     try {
-      const recipe = await saveMenuRecipe(drink.id, {
+      const { recipe, missing } = await saveMenuRecipe(drink.id, {
         sizes: draft.sizes.map(({ size, ingredients }) => ({
           size,
           ingredients: ingredients.map(({ inventoryId, quantity, componentType }) => ({
@@ -58,7 +58,11 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
       setRecord((current) => ({ ...current, recipe }));
       setDraft(recipe);
       setEditing(false);
-      onMessage("success", `Saved the ${drink.name} recipe.`);
+      // A complete recipe is verified as it's saved; otherwise say what's left.
+      const shown = missing.slice(0, 6).join(", ") + (missing.length > 6 ? ` and ${missing.length - 6} more` : "");
+      onMessage("success", missing.length
+        ? `Saved the ${drink.name} recipe as a draft. It still needs: ${shown}.`
+        : `Saved and verified the ${drink.name} recipe.`);
     } catch (saveError) {
       setError(saveError.message);
     } finally {

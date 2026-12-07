@@ -105,7 +105,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
         </th>
         {amountCells(row, name, (amounts) => setBaseRow(index, { amounts }))}
         {!readOnly && (
-          <td>
+          <td className="recipe-remove-cell">
             <button
               type="button"
               className="recipe-remove"
@@ -142,7 +142,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
     ));
   }
 
-  const hasIngredient = ingredientRows.some(({ row }) => row.inventoryId !== "");
+  const hasIngredient = ingredientRows.length > 0;
   const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
 
   return (
@@ -157,7 +157,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
                 <th scope="col" className="recipe-main-title">Base recipe</th>
                 {ingredientRows.length > 0 && sizeHeaders}
                 {ingredientRows.length > 0 && !readOnly && (
-                  <th scope="col"><span className="visually-hidden">Remove</span></th>
+                  <th scope="col" className="recipe-remove-cell"><span className="visually-hidden">Remove</span></th>
                 )}
               </tr>
             </thead>
@@ -167,7 +167,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
           </table>
         </div>
         {!readOnly && (
-          // Once an ingredient is chosen, the link gets quieter and drops "(required)".
+          // Once there is an ingredient row, the link gets quieter and drops "(required)".
           <button
             type="button"
             className={`recipe-add-link${hasIngredient ? " recipe-add-link-more" : ""}`}
@@ -181,83 +181,88 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
         )}
       </div>
 
-      <p className="recipe-extras-title">Cups, sugar, ice &amp; toppings</p>
-      <details className="recipe-choices">
-        <summary>
-          Cups &amp; straws
-          {utensilsNotSet > 0 && <span className="recipe-not-set"> · {utensilsNotSet} not set</span>}
-        </summary>
-        <div className="recipe-table-wrap">
-          <table className="recipe-table">
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                {sizeHeaders}
-                {!readOnly && <th scope="col"><span className="visually-hidden">Remove</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {utensilRows.map((entry) => baseRow(entry, { kind: "Cup or straw", items: utensilItems }))}
-            </tbody>
-          </table>
-        </div>
-        {!readOnly && (
-          <button
-            type="button"
-            className="recipe-add-link"
-            disabled={disabled}
-            onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "cup", amounts: blankAmounts() }] })}
-          >
-            + Add cup or straw
-          </button>
-        )}
-      </details>
+      {/* Extras, lined up with the Base recipe card above (same side padding). */}
+      <div className="recipe-extras">
+        <p className="recipe-extras-title">Cups, sugar, ice &amp; toppings</p>
+        <details className="recipe-choices">
+          <summary>
+            Cups &amp; straws
+            {utensilsNotSet > 0 && <span className="recipe-not-set"> · {utensilsNotSet} not set</span>}
+          </summary>
+          <div className="recipe-table-wrap">
+            <table className="recipe-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  {sizeHeaders}
+                  {!readOnly && <th scope="col" className="recipe-remove-cell"><span className="visually-hidden">Remove</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {utensilRows.map((entry) => baseRow(entry, { kind: "Cup or straw", items: utensilItems }))}
+              </tbody>
+            </table>
+          </div>
+          {!readOnly && (
+            <button
+              type="button"
+              className="recipe-add-link"
+              disabled={disabled}
+              onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "cup", amounts: blankAmounts() }] })}
+            >
+              + Add cup or straw
+            </button>
+          )}
+        </details>
 
-      {CHOICE_GROUPS.map(({ type, title, values }) => {
-        const notSet = values.filter((value) =>
-          table.choices[`${type}:${value}`].every((row) => row.inventoryId === "")
-        ).length;
-        return (
-          <details key={type} className="recipe-choices">
-            <summary>
-              {title}
-              {notSet > 0 && <span className="recipe-not-set"> · {notSet} not set</span>}
-            </summary>
-            <div className="recipe-table-wrap">
-              <table className="recipe-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Choice</th>
-                    <th scope="col">Uses</th>
-                    {sizeHeaders}
-                  </tr>
-                </thead>
-                <tbody>
-                  {values.flatMap((value) => {
-                    const key = `${type}:${value}`;
-                    return table.choices[key].map((row, index) => (
-                      <tr key={`${key}:${index}`}>
-                        <th scope="row">{index === 0 ? value : ""}</th>
-                        <td>
-                          {readOnly
-                            ? (row.inventoryId === NONE ? "Nothing" : row.inventoryId === "" ? "Not set" : itemName(row.inventoryId))
-                            : itemSelect({
-                              value: row.inventoryId,
-                              label: `${title} ${value} uses`,
-                              allowNone: type !== "topping",
-                              onSelect: (id) => setChoiceRow(key, index, { inventoryId: id }),
-                            })}
-                        </td>
-                        {amountCells(row, value, (amounts) => setChoiceRow(key, index, { amounts }))}
-                      </tr>
-                    ));
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        );
-      })}
+        {CHOICE_GROUPS.map(({ type, title, values }) => {
+          const notSet = values.filter((value) =>
+            table.choices[`${type}:${value}`].every((row) => row.inventoryId === "")
+          ).length;
+          return (
+            <details key={type} className="recipe-choices">
+              <summary>
+                {title}
+                {notSet > 0 && <span className="recipe-not-set"> · {notSet} not set</span>}
+              </summary>
+              <div className="recipe-table-wrap">
+                <table className="recipe-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Choice</th>
+                      <th scope="col">Uses</th>
+                      {sizeHeaders}
+                      {!readOnly && <td className="recipe-spacer" aria-hidden="true" />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {values.flatMap((value) => {
+                      const key = `${type}:${value}`;
+                      return table.choices[key].map((row, index) => (
+                        <tr key={`${key}:${index}`}>
+                          <th scope="row">{index === 0 ? value : ""}</th>
+                          <td>
+                            {readOnly
+                              ? (row.inventoryId === NONE ? "Nothing" : row.inventoryId === "" ? "Not set" : itemName(row.inventoryId))
+                              : itemSelect({
+                                value: row.inventoryId,
+                                label: `${title} ${value} uses`,
+                                allowNone: type !== "topping",
+                                onSelect: (id) => setChoiceRow(key, index, { inventoryId: id }),
+                              })}
+                          </td>
+                          {amountCells(row, value, (amounts) => setChoiceRow(key, index, { amounts }))}
+                          {!readOnly && <td className="recipe-spacer" aria-hidden="true" />}
+                        </tr>
+                      ));
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          );
+        })}
+      </div>
     </div>
   );
 }

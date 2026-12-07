@@ -10,6 +10,16 @@ export { SIZES, TOPPINGS, TOPPING_GROUPS } from "../../config/customization.js";
 // server/routes/menu.js keeps the same list so "seasonal" is saved as "Seasonal".
 export const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal"];
 
+/**
+ * A to Z by name, ignoring case and accents ("Mango" next to "matcha"), with
+ * numbers in natural order ("Cup 2" before "Cup 10"). For sort().
+ * @param {{ name: string }} a
+ * @param {{ name: string }} b
+ */
+export function byName(a, b) {
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+}
+
 /** Sorts category names into MENU_CATEGORIES order, then any others A to Z. */
 export function sortCategories(categories) {
   const rank = (category) => {

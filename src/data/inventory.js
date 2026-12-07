@@ -1,5 +1,6 @@
 // Inventory quantities come from PostgreSQL; restock history remains browser-local.
 import { apiJson } from "./api.js";
+import { byName } from "./menu.js";
 import { load, save } from "./store.js";
 
 const HISTORY_KEY = "pos_inventory_db_restock_history";
@@ -15,7 +16,7 @@ function mapItem(item) {
 
 export async function getInventory(signal) {
   const data = await apiJson("/api/inventory", { signal });
-  return data.items.map(mapItem);
+  return data.items.map(mapItem).sort(byName); // A to Z (tables and ingredient dropdowns)
 }
 
 export function isLowStock(item) {

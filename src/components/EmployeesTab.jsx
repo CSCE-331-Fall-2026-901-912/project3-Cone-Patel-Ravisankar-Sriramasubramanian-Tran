@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ROLE_OPTIONS, fetchEmployees, createEmployee, saveEmployee, fetchCurrentUser } from "../data/employeesApi.js";
+import { byName } from "../data/menu.js";
 import "./EmployeesTab.css";
 
 /**
@@ -143,7 +144,8 @@ export default function EmployeesTab() {
             </tr>
           </thead>
           <tbody>
-            {employees.map((e) => {
+            {/* A to Z, inactive employees last (new ones included). */}
+            {[...employees].sort((a, b) => Number(a.role === "inactive") - Number(b.role === "inactive") || byName(a, b)).map((e) => {
               const isMe = me?.employeeId === e.id;
               return (
                 <tr key={e.id} className={e.role === "inactive" ? "row-off" : ""}>

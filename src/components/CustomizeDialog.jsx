@@ -39,7 +39,7 @@ export default function CustomizeDialog({
     SIZES.find((s) => s.label === editItem?.size.label) ?? SIZES[0]
   );
   const [sugar, setSugar] = useState(editItem?.sugar ?? initialSugar);
-  const [ice, setIce] = useState(editItem?.ice ?? "Regular Ice");
+  const [ice, setIce] = useState(drink.category === "Ice Blended" ? "Regular Ice" : (editItem?.ice ?? "Regular Ice"));
   // Portions of each topping by name (0 or missing = not chosen).
   const [toppingCounts, setToppingCounts] = useState(() =>
     editItem
@@ -133,13 +133,15 @@ export default function CustomizeDialog({
           ))}
         </OptionGroup>
 
-        <OptionGroup label={t("Ice")}>
-          {iceLevels.map((i) => (
-            <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
-              {t(i)}
-            </Choice>
-          ))}
-        </OptionGroup>
+        {drink.category !== "Ice Blended" && (
+          <OptionGroup label={t("Ice")}>
+            {iceLevels.map((i) => (
+              <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
+                {t(i)}
+              </Choice>
+            ))}
+          </OptionGroup>
+        )}
 
         {TOPPING_GROUPS.map((group) => (
           <fieldset key={group} className="option-group">

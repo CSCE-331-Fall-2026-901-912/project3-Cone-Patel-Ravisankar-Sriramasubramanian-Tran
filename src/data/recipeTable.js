@@ -34,7 +34,8 @@ export function componentTypeFor(item) {
 
 /**
  * Fills in one cup and one straw for every size that doesn't have them yet:
- * Large Cup for Large, Regular Cup for the other sizes, and Straw. Sizes that
+ * Small Cup for Small, Regular Cup for Medium, Large Cup for Large (Regular Cup
+ * stands in for a size whose cup isn't in inventory), and Straw. Sizes that
  * already have a cup or straw are left alone.
  * @param {{ base: object[], choices: object }} table Recipe table (see toTable).
  * @param {{ id: number, name: string }[]} inventory
@@ -42,8 +43,12 @@ export function componentTypeFor(item) {
  */
 export function addCupsAndStraws(table, inventory) {
   const cups = inventory.filter((item) => componentTypeFor(item) === "cup");
-  const regularCup = cups.find((item) => !/\blarge\b/i.test(item.name)) ?? cups[0];
-  const largeCup = cups.find((item) => /\blarge\b/i.test(item.name)) ?? regularCup;
+  const regularCup = cups.find((item) => !/\b(small|large)\b/i.test(item.name)) ?? cups[0];
+  const cupFor = {
+    Small: cups.find((item) => /\bsmall\b/i.test(item.name)) ?? regularCup,
+    Medium: regularCup,
+    Large: cups.find((item) => /\blarge\b/i.test(item.name)) ?? regularCup,
+  };
   const straw = inventory.find((item) => componentTypeFor(item) === "straw");
 
   let base = table.base;
@@ -55,7 +60,7 @@ export function addCupsAndStraws(table, inventory) {
     base = index >= 0 ? base.map((r, i) => (i === index ? updated : r)) : [...base, updated];
   };
   for (const size of SIZE_LABELS) {
-    fill(size === "Large" ? largeCup : regularCup, "cup", size);
+    fill(cupFor[size] ?? regularCup, "cup", size);
     fill(straw, "straw", size);
   }
   if (base === table.base) return table;

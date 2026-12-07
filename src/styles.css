@@ -2770,7 +2770,11 @@ h1, h2, .hub-card-title {
 /* On wider screens the status has its own column (the inline copy is for phones). */
 .recipe-status-inline { display: none; }
 /* Status column: "Default" in quiet text, "Adjusted" stands out with a Reset link. */
-.recipe-table .recipe-status { width: 5.5rem; white-space: nowrap; }
+.recipe-table .recipe-status { width: 6.25rem; white-space: nowrap; padding-left: 0.75rem; }
+/* With a Status column, the other tables' last column (remove ✕ / empty) gets
+   the same width so the size columns still line up. */
+.recipe-editor-defaults .recipe-table .recipe-remove-cell,
+.recipe-editor-defaults .recipe-table .recipe-spacer { width: 6.25rem; }
 .recipe-status-default { font-size: 0.82rem; color: #86675C; }
 .recipe-status-adjusted { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; font-weight: 700; color: #7A4B37; }
 .recipe-reset {
@@ -2846,7 +2850,8 @@ h1, h2, .hub-card-title {
   .recipe-table th,
   .recipe-table td { padding: 0.2rem; }
   .recipe-table .recipe-spacer,
-  .recipe-table .recipe-remove-cell { width: calc(30px + 0.4rem); }
+  .recipe-table .recipe-remove-cell,
+  .recipe-editor-defaults .recipe-table .recipe-remove-cell { width: calc(30px + 0.4rem); }
   .recipe-table .recipe-amount { width: 2.9rem; }
   .recipe-editor .recipe-table input { min-width: 2.6rem; padding: 0.2rem 0.25rem; }
   .recipe-editor .recipe-table select { width: 5.5rem; min-width: 0; }

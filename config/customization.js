@@ -29,6 +29,45 @@ export const TOPPINGS = [
   { name: "Cinnamon Powder", price: 0.15, group: "Flavors" },
 ];
 
+// Categories whose items offer fewer choices; every other category offers
+// them all. false = not offered at all.
+const CATEGORY_CHOICES = {
+  "Ice Blended": { ice: ICE_LEVELS.filter((level) => level !== "Hot") },
+  Hot: { ice: ["Hot"] },
+  Others: { sizes: false, sugar: false, toppings: false, ice: ICE_LEVELS.filter((level) => level !== "Hot") },
+  Snack: { sizes: false, sugar: false, ice: false, toppings: false, cupAndStraw: false },
+};
+
+// What an order saves for a choice its item doesn't offer (Small costs nothing extra).
+export const NOT_OFFERED = { size: "Small", sugar: "0%", ice: "No Ice" };
+
+/**
+ * The choices a customer gets for an item in this category, and what its
+ * recipe needs. Shared by the kiosk, cashier, recipe editor and server.
+ * @param {string} category
+ * @returns {{ sizes: string[], sugar: string[], ice: string[], toppings: string[],
+ *   cupAndStraw: boolean, recipeSizes: string[], allChoices: boolean }}
+ *   Empty lists are choices not offered. recipeSizes are the sizes its recipe
+ *   needs (just Small when there is no size choice). allChoices is true for a
+ *   category with every choice (a regular drink).
+ */
+export function choicesFor(category) {
+  const rules = CATEGORY_CHOICES[category] ?? {};
+  const sizes = rules.sizes === false ? [] : SIZES.map(({ label }) => label);
+  const ice = rules.ice === false ? [] : rules.ice ?? ICE_LEVELS;
+  const hotOnly = ice.length > 0 && ice.every((level) => level === "Hot");
+  return {
+    sizes,
+    sugar: rules.sugar === false ? [] : SUGAR_LEVELS,
+    ice,
+    // A drink that only comes hot can't have cold-only toppings.
+    toppings: rules.toppings === false ? [] : TOPPINGS.filter((t) => !(hotOnly && t.coldOnly)).map((t) => t.name),
+    cupAndStraw: rules.cupAndStraw !== false,
+    recipeSizes: sizes.length ? sizes : [NOT_OFFERED.size],
+    allChoices: !CATEGORY_CHOICES[category],
+  };
+}
+
 // Toppings that were renamed. Older orders keep the old name; this finds its price.
 export const RENAMED_TOPPINGS = { Boba: "Tapioca Boba" };
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SHOP_NAME, MENU_CATEGORIES, byName, sortCategories } from "../data/menu.js";
+import { SHOP_NAME, MENU_CATEGORIES, byName, sortCategories, standardCategory } from "../data/menu.js";
 import {
   fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem, fetchRecipeDefaults,
   fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
@@ -923,7 +923,7 @@ function MenuTab() {
   }
 
   // Sizes still without a main ingredient; a drink can't be added until there are none.
-  const missingMain = sizesMissingMain(form.recipe);
+  const missingMain = sizesMissingMain(form.recipe, standardCategory(form.category));
 
   async function add(e) {
     e.preventDefault();
@@ -1183,6 +1183,7 @@ function MenuTab() {
                 value={form.recipe}
                 inventory={recipeInventory}
                 defaults={recipeDefaults}
+                category={standardCategory(form.category)}
                 onChange={(recipe) => setForm((current) => ({ ...current, recipe }))}
                 disabled={adding}
               />

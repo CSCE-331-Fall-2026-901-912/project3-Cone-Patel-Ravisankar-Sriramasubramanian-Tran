@@ -4,6 +4,7 @@ import { API_URL } from "./api.js";
 // is cached in localStorage (see store.js) so every screen reads the same list.
 import { load, save } from "./store.js";
 import { TAX_RATE } from "../../config/tax.js";
+import { choicesFor } from "../../config/customization.js";
 
 /**
  * @typedef {object} CartItem One line of a cart; also the shape of order.items.
@@ -35,6 +36,22 @@ function readAll() {
 export function itemPrice(item) {
   const toppings = item.toppings.reduce((sum, t) => sum + t.price, 0);
   return (item.basePrice + item.size.extra + toppings) * item.quantity;
+}
+
+/**
+ * Size, sugar and ice of an order line, leaving out choices its category
+ * doesn't offer (water shows only its ice; a snack shows nothing).
+ * @param {{ category?: string, size: { label: string }, sugar: string, ice: string }} item
+ * @param {(text: string) => string} [t] Kiosk translator.
+ * @returns {string[]} e.g. ["Medium", "50% sugar", "Less Ice"]
+ */
+export function choiceLabels(item, t = (text) => text) {
+  const choices = choicesFor(item.category);
+  return [
+    choices.sizes.length && t(item.size.label),
+    choices.sugar.length && `${item.sugar} ${t("sugar")}`,
+    choices.ice.length && t(item.ice),
+  ].filter(Boolean);
 }
 
 /**

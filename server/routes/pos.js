@@ -1,5 +1,5 @@
 import { TAX_RATE } from "../../config/tax.js";
-import { MAX_TOPPING_PORTIONS, RENAMED_TOPPINGS, SIZES, TOPPINGS } from "../../config/customization.js";
+import { MAX_TOPPING_PORTIONS, NOT_OFFERED, RENAMED_TOPPINGS, SIZES, TOPPINGS, choicesFor } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -145,7 +145,7 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
     // Rewards customer's custom cup for this drink (null for a regular cup).
     cupDesign: cupDesigns.get(Number(row.order_id)) || null,
     items: [{
-      drinkId: Number(row.menu_id), name: row.item_name, basePrice,
+      drinkId: Number(row.menu_id), name: row.item_name, category: row.category ?? null, basePrice,
       size: { label: size, extra }, sugar: row.sugar_level || '100%',
       ice: row.ice_level || 'Regular Ice', toppings, quantity: qty,
     }],
@@ -163,7 +163,7 @@ router.get('/', async (_req, res) => {
     const result = await pool.query({
       text: `
         SELECT o.order_id, o.employee_id, o.menu_id, o.quantity, o.size, o.sugar_level,
-               o.ice_level, o.toppings, m.item_name, m.price,
+               o.ice_level, o.toppings, m.item_name, m.price, m.category,
                s.sale_time::timestamptz AS sale_time, s.total_amount, e.employee_name
                ${persistent ? ', k.status AS kitchen_status, k.started_at AS kitchen_started_at, k.completed_at AS kitchen_completed_at' : ''}
         FROM (
@@ -295,11 +295,22 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       }
 
       const menuResult = await client.query(
-        'SELECT menu_id, price FROM menu WHERE menu_id = $1 AND availability = true',
+        'SELECT menu_id, price, category FROM menu WHERE menu_id = $1 AND availability = true',
         [menuId]
       );
       if (!menuResult.rowCount) throw invalid('A menu item is no longer available');
+      // Only choices the item's category offers (water: ice only; snacks: none).
+      const choices = choicesFor(menuResult.rows[0].category);
+      const allowed = (offered, fixed) => (offered.length ? offered : [fixed]);
+      if (!allowed(choices.sizes, NOT_OFFERED.size).includes(size) ||
+          !allowed(choices.sugar, NOT_OFFERED.sugar).includes(sugar) ||
+          !allowed(choices.ice, NOT_OFFERED.ice).includes(ice)) {
+        throw invalid('That choice isn\'t offered for this item');
+      }
       const names = toppings.map((t) => t.name);
+      if (names.some((n) => TOPPING_PRICES.has(n) && !choices.toppings.includes(n))) {
+        throw invalid('That topping isn\'t offered for this item');
+      }
       // A topping is listed once per portion (two "Red Bean" entries is a double).
       const portions = new Map();
       for (const name of names) portions.set(name, (portions.get(name) || 0) + 1);

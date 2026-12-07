@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CHOICE_GROUPS, NONE, SIZE_LABELS, addCupsAndStraws, blankAmounts, choiceIsSet, componentTypeFor, defaultRows,
-  emptyRecipe, fillChoiceDefaults, filled, matchesDefault, toRecipe, toTable,
+  NONE, addCupsAndStraws, blankAmounts, choiceIsSet, componentTypeFor, defaultRows,
+  emptyRecipe, fillChoiceDefaults, filled, matchesDefault, recipeLayout, toRecipe, toTable,
 } from "../data/recipeTable.js";
 
 export { emptyRecipe };
@@ -17,12 +17,18 @@ export { emptyRecipe };
  * @param {boolean} [props.readOnly]
  * @param {object[] | null} [props.defaults] Standard sugar/ice/topping mappings:
  *   unset choices start with them, and each choice shows Default or Adjusted.
+ * @param {string} [props.category] The item's menu category: only the sizes
+ *   and choices it offers are shown (a snack has one size and no cup or straw).
  */
 export default function RecipeIngredientsEditor({
-  value, inventory, onChange = () => {}, disabled = false, readOnly = false, defaults = null,
+  value, inventory, onChange = () => {}, disabled = false, readOnly = false, defaults = null, category,
 }) {
   const [editTable, setEditTable] = useState(() => toTable(value || emptyRecipe()));
   const table = readOnly ? toTable(value || emptyRecipe()) : editTable;
+  const layout = recipeLayout(category);
+  const SIZE_LABELS = layout.sizes;
+  // One size only (snacks, water): a single "Amount" column.
+  const sizeTitle = (size) => (SIZE_LABELS.length === 1 ? "Amount" : size);
 
   const findItem = (id) => inventory.find((item) => item.id === Number(id));
   const itemName = (id) => findItem(id)?.name ?? `Item ${id}`;
@@ -34,8 +40,16 @@ export default function RecipeIngredientsEditor({
 
   function change(next) {
     setEditTable(next);
-    onChange(toRecipe(next));
+    onChange(toRecipe(next, category));
   }
+
+  // A new category can use different sizes and choices: send the recipe again.
+  const lastCategory = useRef(category);
+  useEffect(() => {
+    if (readOnly || lastCategory.current === category) return;
+    lastCategory.current = category;
+    onChange(toRecipe(editTable, category));
+  }, [category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The shop's standard sugar/ice/topping amounts, as table rows.
   const defaultTable = useMemo(
@@ -151,7 +165,7 @@ export default function RecipeIngredientsEditor({
             step="0.01"
             inputMode="decimal"
             placeholder="—"
-            aria-label={`${size} amount of ${name}`}
+            aria-label={`${SIZE_LABELS.length === 1 ? "Amount" : `${size} amount`} of ${name}`}
             value={row.amounts[size]}
             disabled={disabled || !usesStock}
             onChange={(event) => onAmount({ ...row.amounts, [size]: event.target.value })}
@@ -187,7 +201,7 @@ export default function RecipeIngredientsEditor({
     );
   }
 
-  const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
+  const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{sizeTitle(size)}</th>);
 
   return (
     <div className={`recipe-editor${defaultTable ? " recipe-editor-defaults" : ""}`}>
@@ -227,8 +241,13 @@ export default function RecipeIngredientsEditor({
 
       {/* Extras, lined up with the Base recipe card above (same side padding). */}
       <div className="recipe-extras">
-        <p className="recipe-extras-title">Cups, sugar, ice &amp; toppings</p>
-        <details className="recipe-choices">
+        {(layout.cupAndStraw || layout.groups.length > 0) && (
+          <p className="recipe-extras-title">
+            {[layout.cupAndStraw && "Cups", ...layout.groups.map(({ title }) => title.toLowerCase())]
+              .filter(Boolean).join(", ").replace(/, ([^,]*)$/, " & $1").replace(/^./, (c) => c.toUpperCase())}
+          </p>
+        )}
+        {layout.cupAndStraw && <details className="recipe-choices">
           <summary>
             Cups &amp; straws
             {utensilsNotSet > 0 && <span className="recipe-not-set"> · {utensilsNotSet} not set</span>}
@@ -257,9 +276,9 @@ export default function RecipeIngredientsEditor({
               + Add cup or straw
             </button>
           )}
-        </details>
+        </details>}
 
-        {CHOICE_GROUPS.map(({ type, title, values }) => {
+        {layout.groups.map(({ type, title, values }) => {
           const notSet = values.filter((value) =>
             table.choices[`${type}:${value}`].every((row) => row.inventoryId === "")
           ).length;

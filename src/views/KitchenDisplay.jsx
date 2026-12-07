@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getActiveOrders, getRecentlyReady, getCompletedOrders, groupToppings, updateStatus, ORDER_KEYS } from "../data/orders.js";
+import { getActiveOrders, getRecentlyReady, getCompletedOrders, choiceLabels, groupToppings, updateStatus, ORDER_KEYS } from "../data/orders.js";
 import { useLive } from "../data/store.js";
 import KitchenHistory from "../components/KitchenHistory.jsx";
 import CupArt, { describeDesign } from "../components/CupArt.jsx";
@@ -289,7 +289,7 @@ function Ticket({ order, now, setKitchenStatus }) {
               {item.quantity} × {item.name}
             </strong>
             {/* Size, sugar and ice on one line; each topping on its own line. */}
-            <p className="mods">{item.size.label} · {item.sugar} sugar · {item.ice}</p>
+            {choiceLabels(item).length > 0 && <p className="mods">{choiceLabels(item).join(" · ")}</p>}
             {item.toppings.length > 0 && (
               <ul className="mods mods-toppings">
                 {groupToppings(item.toppings).map((t) => (

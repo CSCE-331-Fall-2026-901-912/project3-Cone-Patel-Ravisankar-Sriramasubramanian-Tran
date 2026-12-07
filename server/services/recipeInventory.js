@@ -1,4 +1,4 @@
-import { ICE_LEVELS, SIZES, SUGAR_LEVELS, TOPPINGS } from "../../config/customization.js";
+import { ICE_LEVELS, SIZES, SUGAR_LEVELS, TOPPINGS, choicesFor } from "../../config/customization.js";
 
 export const RECIPE_SIZES = SIZES.map(({ label }) => label);
 
@@ -110,21 +110,27 @@ export function normalizeRecipe(input) {
 }
 
 /**
- * What a recipe still needs before it can be verified.
+ * What a recipe still needs before it can be verified: for each size the item
+ * comes in, a main ingredient (plus a cup and a straw for drinks), and a
+ * mapping for every sugar, ice and topping choice its category offers.
  * @param {ReturnType<typeof normalizeRecipe>} recipe
+ * @param {string} [category] The item's menu category (see choicesFor).
  * @returns {string[]} Readable missing parts, e.g. "Small cup"; empty when complete.
  */
-export function missingRecipeParts(recipe) {
+export function missingRecipeParts(recipe, category) {
+  const choices = choicesFor(category);
+  const parts = choices.cupAndStraw ? ["ingredient", "cup", "straw"] : ["ingredient"];
+  const offered = { sugar: choices.sugar, ice: choices.ice, topping: choices.toppings };
   const missing = [];
-  for (const entry of recipe.sizes) {
-    for (const part of ["ingredient", "cup", "straw"]) {
+  for (const entry of recipe.sizes.filter(({ size }) => choices.recipeSizes.includes(size))) {
+    for (const part of parts) {
       if (!entry.ingredients.some((ingredient) => ingredient.componentType === part)) {
         missing.push(`${entry.size} ${part}`);
       }
     }
   }
-  for (const { size } of recipe.sizes) {
-    for (const [type, values] of Object.entries(CUSTOMIZATION_OPTIONS)) {
+  for (const size of choices.recipeSizes) {
+    for (const [type, values] of Object.entries(offered)) {
       for (const value of values) {
         if (!recipe.customizations.some((entry) =>
           entry.size === size && entry.type === type && entry.value === value
@@ -135,13 +141,14 @@ export function missingRecipeParts(recipe) {
   return missing;
 }
 
-export function isCompleteRecipe(recipe) {
-  return missingRecipeParts(recipe).length === 0;
+export function isCompleteRecipe(recipe, category) {
+  return missingRecipeParts(recipe, category).length === 0;
 }
 
 /**
  * Computes per-inventory-unit requirements for one cart line. Base and sugar/
- * ice mappings are per drink; topping mappings are per portion.
+ * ice mappings are per drink; topping mappings are per portion. Sugar or ice
+ * the item's category doesn't offer (recipe.category) uses nothing.
  */
 export function calculateLineConsumption(recipe, line) {
   const sizeRecipe = recipe.sizes.find((entry) => entry.size === line.size);
@@ -162,7 +169,9 @@ export function calculateLineConsumption(recipe, line) {
   };
   sizeRecipe.ingredients.forEach((ingredient) => add(ingredient, line.quantity));
 
+  const choices = choicesFor(recipe.category);
   for (const [type, value] of [["sugar", line.sugar], ["ice", line.ice]]) {
+    if (!choices[type].length) continue;
     const mapping = recipe.customizations.find((entry) =>
       entry.size === line.size && entry.type === type && entry.value === value
     );
@@ -243,7 +252,7 @@ export async function recipeInventoryEnabled(client) {
 
 export async function loadRecipeForCheckout(client, menuId) {
   const menu = await client.query(
-    "SELECT menu_id FROM menu WHERE menu_id = $1 AND availability = TRUE FOR SHARE",
+    "SELECT menu_id, category FROM menu WHERE menu_id = $1 AND availability = TRUE FOR SHARE",
     [menuId]
   );
   if (!menu.rowCount) {
@@ -302,8 +311,8 @@ export async function loadRecipeForCheckout(client, menuId) {
       quantity: Number(row.quantity_used),
     });
   }
-  const recipe = { sizes, customizations: [...grouped.values()] };
-  if (!isCompleteRecipe(recipe)) {
+  const recipe = { sizes, customizations: [...grouped.values()], category: menu.rows[0].category };
+  if (!isCompleteRecipe(recipe, recipe.category)) {
     const error = new Error("This drink's recipe or customization mappings are incomplete");
     error.status = 409;
     error.code = "recipe_incomplete";

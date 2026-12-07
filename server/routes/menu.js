@@ -5,6 +5,7 @@ import {
   IMAGE_TYPES, MAX_IMAGE_BYTES, deleteMenuImage, loadMenuImage, saveMenuImage, setBuiltInImageHidden,
   withImageVersions,
 } from "../services/menuImages.js";
+import { choicesFor } from "../../config/customization.js";
 import {
   isCompleteRecipe, missingRecipeParts, normalizeRecipe, RECIPE_SIZES,
 } from "../services/recipeInventory.js";
@@ -24,7 +25,7 @@ const MAX_CATEGORY_LENGTH = 50;
 // Same list as MENU_CATEGORIES in src/data/menu.js. A category typed in any
 // capitalization ("seasonal") is saved with this spelling ("Seasonal"), so the
 // drink shows up under the right tab instead of a new one.
-const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal"];
+const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal", "Hot", "Snack", "Others"];
 
 /** Matches a typed category to a standard one, ignoring case. */
 export function standardCategory(category) {
@@ -342,9 +343,10 @@ function listMissing(missing) {
  * Replaces a drink's recipe and mappings. A complete recipe entered by the
  * manager counts as verified (it can be sold right away); an incomplete one is
  * saved as a draft that still needs finishing.
+ * @param {string} category The item's menu category (decides what it needs).
  * @returns {Promise<string[]>} What the recipe is still missing (empty = verified).
  */
-async function saveRecipe(client, id, recipe) {
+async function saveRecipe(client, id, recipe, category) {
   const inventoryIds = [
     ...recipe.sizes.flatMap((size) => size.ingredients.map((ingredient) => ingredient.inventoryId)),
     ...recipe.customizations.flatMap((mapping) =>
@@ -382,7 +384,7 @@ async function saveRecipe(client, id, recipe) {
       );
     }
   }
-  const missing = missingRecipeParts(recipe);
+  const missing = missingRecipeParts(recipe, category);
   const verified = missing.length === 0;
   await client.query(
     `INSERT INTO menu_recipe_status (menu_id, verified, estimated, estimate_note, updated_at)
@@ -401,10 +403,14 @@ async function saveRecipe(client, id, recipe) {
     router.get("/recipe-defaults", requireRole("manager"), async (req, res) => {
       try {
         if (!await recipeSchemaReady(pool)) return res.json({ customizations: [] });
+        // Only a regular drink (every choice offered) can be the standard.
         const verified = await pool.query(
-          "SELECT menu_id FROM menu_recipe_status WHERE verified ORDER BY menu_id"
+          `SELECT s.menu_id, m.category FROM menu_recipe_status s JOIN menu m USING (menu_id)
+           WHERE s.verified ORDER BY s.menu_id`
         );
-        const ids = verified.rows.map((row) => Number(row.menu_id));
+        const ids = verified.rows
+          .filter((row) => choicesFor(row.category).allChoices)
+          .map((row) => Number(row.menu_id));
         const recipes = await readRecipes(pool, ids);
         for (const id of ids) {
           let recipe;
@@ -453,18 +459,19 @@ async function saveRecipe(client, id, recipe) {
         const config = await client.query(
           "SELECT deductions_enabled FROM recipe_inventory_config WHERE singleton = TRUE FOR SHARE"
         );
-        // While deductions are on, every drink needs a complete recipe, so only
-        // complete edits are accepted (they're saved as verified right away).
-        const missing = missingRecipeParts(recipe);
-        if (config.rows[0]?.deductions_enabled === true && missing.length) {
-          throw invalid(`Add these before saving: ${listMissing(missing)}`);
-        }
-        const exists = await client.query("SELECT 1 FROM menu WHERE menu_id = $1 FOR UPDATE", [id]);
+        const exists = await client.query("SELECT category FROM menu WHERE menu_id = $1 FOR UPDATE", [id]);
         if (!exists.rowCount) {
           await client.query("ROLLBACK");
           return res.status(404).json({ error: "Menu item not found" });
         }
-        await saveRecipe(client, id, recipe);
+        const { category } = exists.rows[0];
+        // While deductions are on, every drink needs a complete recipe, so only
+        // complete edits are accepted (they're saved as verified right away).
+        const missing = missingRecipeParts(recipe, category);
+        if (config.rows[0]?.deductions_enabled === true && missing.length) {
+          throw invalid(`Add these before saving: ${listMissing(missing)}`);
+        }
+        await saveRecipe(client, id, recipe, category);
         const saved = await readRecipe(client, id, true);
         await client.query("COMMIT");
         res.json({ recipe: saved, missing });
@@ -489,14 +496,14 @@ async function saveRecipe(client, id, recipe) {
           error.status = 503;
           throw error;
         }
-        const locked = await client.query("SELECT 1 FROM menu WHERE menu_id = $1 FOR UPDATE", [id]);
+        const locked = await client.query("SELECT category FROM menu WHERE menu_id = $1 FOR UPDATE", [id]);
         if (!locked.rowCount) {
           await client.query("ROLLBACK");
           return res.status(404).json({ error: "Menu item not found" });
         }
         const current = await readRecipe(client, id, true);
         const normalized = normalizeRecipe(current);
-        const missing = missingRecipeParts(normalized);
+        const missing = missingRecipeParts(normalized, locked.rows[0].category);
         if (missing.length) throw invalid(`Add these before verifying: ${listMissing(missing)}`);
         await client.query(
           `INSERT INTO menu_recipe_status
@@ -546,7 +553,7 @@ async function saveRecipe(client, id, recipe) {
         }
 
         const drinks = await client.query(
-          "SELECT menu_id, item_name FROM menu ORDER BY menu_id FOR UPDATE"
+          "SELECT menu_id, item_name, category FROM menu ORDER BY menu_id FOR UPDATE"
         );
         const recipes = await readRecipes(client, drinks.rows.map((drink) => Number(drink.menu_id)));
         const incomplete = [];
@@ -554,7 +561,7 @@ async function saveRecipe(client, id, recipe) {
           const record = recipes.get(Number(drink.menu_id));
           let complete = false;
           try {
-            complete = isCompleteRecipe(normalizeRecipe(record));
+            complete = isCompleteRecipe(normalizeRecipe(record), drink.category);
           } catch (error) {
             if (error.status !== 400) throw error;
           }
@@ -625,7 +632,7 @@ async function saveRecipe(client, id, recipe) {
 
     async function findIncompleteRecipes(client, lockRows = false) {
       const drinks = await client.query(
-        `SELECT menu_id, item_name
+        `SELECT menu_id, item_name, category
          FROM menu
          ORDER BY menu_id
          ${lockRows ? "FOR UPDATE" : ""}`
@@ -634,7 +641,7 @@ async function saveRecipe(client, id, recipe) {
       const incomplete = [];
       for (const drink of drinks.rows) {
         const record = recipes.get(Number(drink.menu_id));
-        if (!record.verified || !isCompleteRecipe(normalizeRecipe(record))) {
+        if (!record.verified || !isCompleteRecipe(normalizeRecipe(record), drink.category)) {
           incomplete.push(drink.item_name);
         }
       }
@@ -858,7 +865,7 @@ router.post("/", requireRole("manager"), async (req, res) => {
     const recipe = hasRecipe ? normalizeRecipe(req.body.recipe) : null;
     // A complete recipe is saved as verified, so the drink can go on sale right
     // away (even with deductions on); otherwise it waits, unavailable.
-    const missing = recipe ? missingRecipeParts(recipe) : [];
+    const missing = recipe ? missingRecipeParts(recipe, category) : [];
     const canSell = Boolean(recipe && available && missing.length === 0);
     client = await pool.connect();
     await client.query("BEGIN");
@@ -874,7 +881,7 @@ router.post("/", requireRole("manager"), async (req, res) => {
        RETURNING menu_id`,
       [name, category, price, canSell]
     );
-    if (recipe) await saveRecipe(client, inserted.rows[0].menu_id, recipe);
+    if (recipe) await saveRecipe(client, inserted.rows[0].menu_id, recipe, category);
     const item = await findMenuItem(client, inserted.rows[0].menu_id);
     await client.query("COMMIT");
     res.status(201).json({ item, missing });

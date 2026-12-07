@@ -16,6 +16,7 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
  */
 export default function App() {
   const [chatResetKey, setChatResetKey] = useState(0);
+  const [language, setLanguage] = useState("EN");
   function resetAssistant() { setChatResetKey((previous) => previous + 1);}
   useEffect(() => {
     // Refresh cached database orders for Manager, Kitchen, and Cashier.
@@ -51,8 +52,8 @@ export default function App() {
         path="/kiosk"
         element={
           <>
-            <CustomerKiosk onResetAssistant={resetAssistant}/>
-            <AssistantChat key={chatResetKey}/>
+            <CustomerKiosk onResetAssistant={resetAssistant} language={language} setLanguage={setLanguage}/>
+            <AssistantChat key={chatResetKey} language={language}/>
           </>
         }
       />

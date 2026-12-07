@@ -1,4 +1,4 @@
-import { ICE_LEVELS, SIZES, SUGAR_LEVELS, TOPPINGS } from "../../config/customization.js";
+import { ICE_LEVELS, SIZES, SUGAR_LEVELS, TOPPINGS, choicesFor } from "../../config/customization.js";
 
 // Converts recipes between the shape the server saves (one ingredient list per
 // size, one mapping per size and choice) and the manager's recipe table (one
@@ -11,6 +11,24 @@ export const CHOICE_GROUPS = [
   { type: "topping", title: "Toppings", values: TOPPINGS.map(({ name }) => name) },
 ];
 export const NONE = "none"; // a sugar or ice choice that uses no stock (0% sugar, Hot)
+
+/**
+ * The parts of the recipe table an item in this category uses: its sizes, the
+ * sugar/ice/topping choices it offers, and whether it needs a cup and straw.
+ * @param {string} [category]
+ * @returns {{ sizes: string[], groups: { type: string, title: string, values: string[] }[], cupAndStraw: boolean }}
+ */
+export function recipeLayout(category) {
+  const choices = choicesFor(category);
+  const offered = { sugar: choices.sugar, ice: choices.ice, topping: choices.toppings };
+  return {
+    sizes: choices.recipeSizes,
+    groups: CHOICE_GROUPS
+      .map((group) => ({ ...group, values: group.values.filter((value) => offered[group.type].includes(value)) }))
+      .filter((group) => group.values.length),
+    cupAndStraw: choices.cupAndStraw,
+  };
+}
 
 export function emptyRecipe() {
   return {
@@ -74,10 +92,11 @@ const ROW_ORDER = { ingredient: 0, cup: 1, straw: 2 };
  * Sizes whose base recipe has no main ingredient with an amount yet (cups and
  * straws don't count). Every size needs one before the drink can be sold.
  * @param {{ sizes: { size: string, ingredients: object[] }[] } | null} recipe Saved-shape recipe.
+ * @param {string} [category] Only the sizes this category comes in are checked.
  * @returns {string[]} e.g. ["Large"]; empty when every size has one.
  */
-export function sizesMissingMain(recipe) {
-  return SIZE_LABELS.filter((size) => {
+export function sizesMissingMain(recipe, category) {
+  return recipeLayout(category).sizes.filter((size) => {
     const entry = recipe?.sizes?.find((s) => s.size === size);
     return !entry?.ingredients.some((ingredient) =>
       (ingredient.componentType ?? "ingredient") === "ingredient" &&
@@ -92,7 +111,7 @@ export function sizesMissingMain(recipe) {
  */
 export function missingMainText(sizes) {
   if (!sizes.length) return "";
-  return sizes.length === SIZE_LABELS.length
+  return sizes.length === SIZE_LABELS.length || sizes.length === 1 && sizes[0] === SIZE_LABELS[0]
     ? "* Missing a main ingredient"
     : `* Missing a main ingredient for ${sizes.join(" and ")}`;
 }
@@ -189,12 +208,21 @@ export function toTable(recipe) {
   return { base, choices };
 }
 
-/** The reverse of toTable: the shape the server saves. A blank amount means "not used in that size". */
-export function toRecipe({ base, choices }) {
+/**
+ * The reverse of toTable: the shape the server saves. A blank amount means
+ * "not used in that size". Sizes, choices, cups and straws the category
+ * doesn't use are left out (the table keeps them in case the category changes).
+ * @param {{ base: object[], choices: object }} table
+ * @param {string} [category]
+ */
+export function toRecipe({ base, choices }, category) {
+  const layout = recipeLayout(category);
+  const used = (row) => layout.cupAndStraw || row.componentType === "ingredient";
   return {
     sizes: SIZE_LABELS.map((size) => ({
       size,
       ingredients: base
+        .filter((row) => layout.sizes.includes(size) && used(row))
         .filter((row) => row.inventoryId !== "" && filled(row.amounts[size]))
         .map((row) => ({
           inventoryId: row.inventoryId,
@@ -202,8 +230,8 @@ export function toRecipe({ base, choices }) {
           componentType: row.componentType,
         })),
     })),
-    customizations: CHOICE_GROUPS.flatMap(({ type, values }) => values.flatMap((value) =>
-      SIZE_LABELS.flatMap((size) => {
+    customizations: layout.groups.flatMap(({ type, values }) => values.flatMap((value) =>
+      layout.sizes.flatMap((size) => {
         const rows = choices[`${type}:${value}`];
         if (rows.some((row) => row.inventoryId === NONE)) {
           return [{ size, type, value, ingredients: [{ inventoryId: null, quantity: 0 }] }];

@@ -37,11 +37,22 @@ export default function CustomizeDialog({
   onVoiceAnnounce = () => {},
   editItem = null,
 }) {
+  // Only the choices this item's category offers (water: ice only; snacks:
+  // none; hot drinks: Hot only). Choices it doesn't offer are saved as NOT_OFFERED.
+  const choices = choicesFor(drink.category);
+  const sizes = SIZES.filter((s) => choices.sizes.includes(s.label));
   const [size, setSize] = useState(() =>
-    SIZES.find((s) => s.label === editItem?.size.label) ?? SIZES[0]
+    sizes.find((s) => s.label === editItem?.size.label) ?? sizes[0] ??
+      SIZES.find((s) => s.label === NOT_OFFERED.size)
   );
-  const [sugar, setSugar] = useState(editItem?.sugar ?? initialSugar);
-  const [ice, setIce] = useState(drink.category === "Ice Blended" ? "Regular Ice" : (editItem?.ice ?? "Regular Ice"));
+  const [sugar, setSugar] = useState(() => {
+    const wanted = editItem?.sugar ?? initialSugar;
+    return choices.sugar.includes(wanted) ? wanted : choices.sugar.length ? "100%" : NOT_OFFERED.sugar;
+  });
+  const [ice, setIce] = useState(() => {
+    const wanted = editItem?.ice ?? "Regular Ice";
+    return choices.ice.includes(wanted) ? wanted : choices.ice[0] ?? NOT_OFFERED.ice;
+  });
   // Portions of each topping by name (0 or missing = not chosen).
   const [toppingCounts, setToppingCounts] = useState(() =>
     editItem
@@ -60,14 +71,17 @@ export default function CustomizeDialog({
   useEscapeKey(onCancel);
 
   const image = drinkImageUrl(drink);
-  const iceLevels = iceLevelsForCategory(drink.category);
   const hot = ice === "Hot";
+  const offeredToppings = TOPPINGS.filter((topping) => choices.toppings.includes(topping.name));
   // One entry per portion, in menu order (a double Boba is listed twice).
   // Cold-only toppings are left out of a hot drink.
-  const toppings = TOPPINGS.filter((topping) => !(hot && topping.coldOnly)).flatMap((topping) =>
+  const toppings = offeredToppings.filter((topping) => !(hot && topping.coldOnly)).flatMap((topping) =>
     Array.from({ length: toppingCounts[topping.name] ?? 0 }, () => topping)
   );
-  const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
+  const item = {
+    drinkId: drink.id, name: drink.name, category: drink.category, basePrice: drink.price,
+    size, sugar, ice, toppings, quantity,
+  };
 
   // Portions chosen across every topping. At MAX_TOTAL_TOPPINGS nothing more can be added.
   const toppingTotal = toppings.length;
@@ -129,38 +143,37 @@ export default function CustomizeDialog({
         {/* Cashier: a small photo under the name so the right drink is easy to confirm. */}
         {showPhoto && image && <img className="customize-thumb" src={image} alt="" />}
 
-        <OptionGroup label={t("Size")}>
-          {SIZES.map((s) => (
+        {sizes.length > 0 && <OptionGroup label={t("Size")}>
+          {sizes.map((s) => (
             <Choice key={s.label} selected={size.label === s.label} onClick={() => setSize(s)}>
               {t(s.label)}
               {s.extra > 0 && ` (+${money(s.extra)})`}
             </Choice>
           ))}
-        </OptionGroup>
+        </OptionGroup>}
 
-        <OptionGroup label={t("Sugar")}>
-          {SUGAR_LEVELS.map((s) => (
+        {choices.sugar.length > 0 && <OptionGroup label={t("Sugar")}>
+          {choices.sugar.map((s) => (
             <Choice key={s} selected={sugar === s} onClick={() => setSugar(s)}>
               {t(s)}
             </Choice>
           ))}
-        </OptionGroup>
+        </OptionGroup>}
 
-        {drink.category !== "Ice Blended" && (
-          <OptionGroup label={t("Ice")}>
-            {iceLevels.map((i) => (
-              <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
-                {t(i)}
-              </Choice>
-            ))}
-          </OptionGroup>
-        )}
+        {/* Only when there's a real choice: Ice Blended is always Regular Ice and Hot drinks are always Hot. */}
+        {choices.ice.length > 1 && <OptionGroup label={t("Ice")}>
+          {choices.ice.map((i) => (
+            <Choice key={i} selected={ice === i} onClick={() => chooseIce(i)}>
+              {t(i)}
+            </Choice>
+          ))}
+        </OptionGroup>}
 
-        {TOPPING_GROUPS.map((group) => (
+        {TOPPING_GROUPS.filter((group) => offeredToppings.some((topping) => topping.group === group)).map((group) => (
           <fieldset key={group} className="option-group">
             <legend className="option-label">{t(group)}</legend>
             <ul className="topping-list">
-              {TOPPINGS.filter((topping) => topping.group === group).map((topping) => {
+              {offeredToppings.filter((topping) => topping.group === group).map((topping) => {
                 const unavailable = hot && topping.coldOnly;
                 const count = unavailable ? 0 : toppingCounts[topping.name] ?? 0;
                 const name = t(topping.name);
@@ -266,12 +279,13 @@ function Choice({ selected, onClick, children }) {
   );
 }
 
-// One line per cart item, shared by the Kiosk and Cashier order panels.
+/**
+ * One line per cart item, shared by the Kiosk and Cashier order panels. Only
+ * the choices the item's category offers are listed (a snack lists none).
+ */
 export function itemSummary(item, t = (text) => text) {
   const parts = [
-    t(item.size.label),
-    `${item.sugar} ${t("sugar")}`,
-    t(item.ice),
+    ...choiceLabels(item, t),
     ...groupToppings(item.toppings).map(({ name, count }) => `${t(name)}${count > 1 ? ` ×${count}` : ""}`),
   ];
 

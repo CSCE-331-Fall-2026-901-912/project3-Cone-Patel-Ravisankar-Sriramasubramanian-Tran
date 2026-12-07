@@ -93,7 +93,7 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
   }
 
   const recipe = record?.recipe;
-  const missingMain = recipe ? sizesMissingMain(recipe) : [];
+  const missingMain = recipe ? sizesMissingMain(recipe, drink.category) : [];
   const image = drinkImageUrl(drink);
 
   return (
@@ -124,6 +124,7 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
                   value={draft}
                   inventory={inventory}
                   defaults={defaults}
+                  category={drink.category}
                   onChange={setDraft}
                   disabled={busy}
                 />
@@ -150,7 +151,7 @@ export default function RecipeDialog({ drink, inventory, defaults = null, onClos
                     </button>
                   </p>
                 )}
-                <RecipeIngredientsEditor value={recipe} inventory={inventory} defaults={defaults} readOnly />
+                <RecipeIngredientsEditor value={recipe} inventory={inventory} defaults={defaults} category={drink.category} readOnly />
                 {/* With deductions on, an unverified drink can't be sold. */}
                 {recipe.configured && !recipe.verified && (
                   <p className="muted" role="status">Not verified yet. This drink can't be sold until it is.</p>

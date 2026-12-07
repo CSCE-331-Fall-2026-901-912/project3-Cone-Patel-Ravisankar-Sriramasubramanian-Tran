@@ -3,12 +3,19 @@
 
 export const SHOP_NAME = "Boba Bliss";
 
-export { SIZES, TOPPINGS, TOPPING_GROUPS } from "../../config/customization.js";
+export { NOT_OFFERED, SIZES, TOPPINGS, TOPPING_GROUPS, choicesFor } from "../../config/customization.js";
+import { choicesFor } from "../../config/customization.js";
 
 // Menu categories in the order their tabs appear (kiosk, cashier, quiz).
 // A category a manager types that isn't listed here goes after these, A to Z.
 // server/routes/menu.js keeps the same list so "seasonal" is saved as "Seasonal".
-export const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal"];
+export const MENU_CATEGORIES = ["Brewed Tea", "Fruit Tea", "Ice Blended", "Milk Tea", "Caffeinated", "Seasonal", "Hot", "Snack", "Others"];
+
+/** A typed category in the standard spelling ("snack " becomes "Snack"), as the server saves it. */
+export function standardCategory(category) {
+  const typed = String(category ?? "").trim();
+  return MENU_CATEGORIES.find((name) => name.toLowerCase() === typed.toLowerCase()) ?? typed;
+}
 
 /**
  * A to Z by name, ignoring case and accents ("Mango" next to "matcha"), with
@@ -32,8 +39,7 @@ export function sortCategories(categories) {
 export const SUGAR_LEVELS = ["0%", "25%", "50%", "75%", "100%", "125%"];
 export const ICE_LEVELS = ["Hot", "No Ice", "Less Ice", "Regular Ice", "Extra Ice"];
 
+/** Ice levels an item in this category offers (none for a snack). */
 export function iceLevelsForCategory(category) {
-  return category === "Ice Blended"
-    ? ICE_LEVELS.filter((level) => level !== "Hot")
-    : ICE_LEVELS;
+  return choicesFor(category).ice;
 }

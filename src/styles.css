@@ -2696,6 +2696,16 @@ h1, h2, .hub-card-title {
   .menu-add-form > .menu-form-photo { min-width: 0; }
   .menu-add-form > label input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; }
 }
+/* "* Missing a main ingredient" beside "+ Add recipe & ingredients" (Add is off until it's fixed). */
+.menu-recipe-form-section > .menu-missing-main { margin-left: 0.75rem; font-size: 0.88rem; font-weight: 600; color: #A2301F; }
+/* Recipe dialog: the same note with a link straight into editing. */
+.recipe-missing-main {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem;
+  margin: 0 0 0.25rem; padding: 0.55rem 0.8rem;
+  background: #FFF1EE; border: 1px solid #F3C9C0; border-radius: 10px;
+  font-size: 0.92rem; font-weight: 600; color: #A2301F;
+}
+.recipe-missing-main .recipe-add-link { margin: -0.45rem 0; }
 /* Cancel and Add side by side. */
 .menu-form-actions { display: flex; gap: 0.5rem; }
 .menu-dialog { width: min(480px, 100%); }

@@ -1442,6 +1442,88 @@ function RemoveDrinkDialog({ drink, busy, onCancel, onConfirm }) {
 /**
  * Inventory list backed by PostgreSQL; restock history is browser-local.
  */
+// Usual inventory types and units for the Add an item dropdowns. Any others
+// already in inventory are listed too, and "Other…" allows a new one.
+const INVENTORY_TYPES = ["Ingredient", "Topping", "Supply"];
+const INVENTORY_UNITS = ["oz", "lb", "g", "kg", "ml", "L", "gal", "each", "box", "bag"];
+
+/**
+ * The standard choices plus any others in use, without duplicates (ignoring
+ * case), standard ones first and the rest A to Z.
+ * @param {string[]} standard
+ * @param {string[]} inUse
+ */
+function mergeChoices(standard, inUse) {
+  const seen = new Set(standard.map((c) => c.toLowerCase()));
+  const extra = [...new Set(inUse.map((c) => (c ?? "").trim()).filter(Boolean))]
+    .filter((c) => !seen.has(c.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  return [...standard, ...extra];
+}
+
+const OTHER = "__other__";
+
+/**
+ * A required dropdown of choices; "Other…" swaps in a text box for a new value
+ * (with a link back to the list).
+ * @param {object} props
+ * @param {string} props.label
+ * @param {string} props.value
+ * @param {string[]} props.options
+ * @param {string} props.otherPlaceholder
+ * @param {(value: string) => void} props.onChange
+ * @param {number} props.resetKey Changing it returns to the list.
+ */
+function SelectOrOther({ label, value, options, otherPlaceholder, onChange, resetKey }) {
+  const [typing, setTyping] = useState(false);
+  const inputRef = useRef(null);
+  useEffect(() => setTyping(false), [resetKey]);
+  useEffect(() => {
+    if (typing) inputRef.current?.focus();
+  }, [typing]);
+
+  if (typing) {
+    return (
+      <label className="select-or-other">
+        {label}
+        <span className="select-or-other-row">
+          <input ref={inputRef} value={value} placeholder={otherPlaceholder} maxLength={50} required onChange={(e) => onChange(e.target.value)} />
+          <button
+            type="button"
+            className="select-or-other-back"
+            aria-label={`Choose ${label.toLowerCase()} from the list`}
+            title="Back to the list"
+            onClick={() => { setTyping(false); onChange(""); }}
+          >
+            <span aria-hidden="true">↩</span>
+          </button>
+        </span>
+      </label>
+    );
+  }
+  return (
+    <label>
+      {label}
+      <select
+        value={options.includes(value) ? value : ""}
+        required
+        onChange={(e) => {
+          if (e.target.value === OTHER) {
+            setTyping(true);
+            onChange("");
+          } else {
+            onChange(e.target.value);
+          }
+        }}
+      >
+        <option value="" disabled>Choose…</option>
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+        <option value={OTHER}>Other…</option>
+      </select>
+    </label>
+  );
+}
+
 function InventoryTab({ inventory, onSaved, onOpenMenu }) {
   const restockHistory = useLive(getRestockHistory, RESTOCK_HISTORY_KEYS);
   const [historySearch, setHistorySearch] = useState("");
@@ -1460,6 +1542,7 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
   const [restockAmounts, setRestockAmounts] = useState({});
   const emptyForm = { name: "", type: "", unit: "", quantity: "", minimum: "" };
   const [form, setForm] = useState(emptyForm);
+  const [formKey, setFormKey] = useState(0); // bumped after adding, so Type/Unit go back to their lists
 
   useEffect(() => {
     let active = true;
@@ -1522,6 +1605,7 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
     try {
       onSaved(await addInventoryItem({ ...form, minimum: form.minimum === "" ? null : form.minimum }));
       setForm(emptyForm);
+      setFormKey((key) => key + 1);
     } catch (error) {
       setRestockError(error.message);
     } finally { setBusy(false); }
@@ -1683,14 +1767,22 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
           Name
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
         </label>
-        <label>
-          Type
-          <input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} required />
-        </label>
-        <label>
-          Unit
-          <input required value={form.unit} placeholder="lb, box…" onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-        </label>
+        <SelectOrOther
+          label="Type"
+          value={form.type}
+          options={mergeChoices(INVENTORY_TYPES, inventory.map((i) => i.type))}
+          otherPlaceholder="New type"
+          onChange={(type) => setForm((current) => ({ ...current, type }))}
+          resetKey={formKey}
+        />
+        <SelectOrOther
+          label="Unit"
+          value={form.unit}
+          options={mergeChoices(INVENTORY_UNITS, inventory.map((i) => i.unit))}
+          otherPlaceholder="New unit"
+          onChange={(unit) => setForm((current) => ({ ...current, unit }))}
+          resetKey={formKey}
+        />
         <label>
           Quantity
           <input type="number" min="0" step="0.01" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />

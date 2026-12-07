@@ -2711,6 +2711,29 @@ h1, h2, .hub-card-title {
 .menu-recipe-form-body { margin-top: 0.75rem; }
 .recipe-choices > summary { cursor: pointer; font-weight: 700; padding: 0.35rem 0; }
 .recipe-editor { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+/* Main ingredients: a soft tinted card, apart from the extras below. */
+.recipe-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem 0.85rem;
+  background: #FFF6F2;
+  border: 1px solid #F0D9CF;
+  border-radius: 12px;
+}
+/* "Base recipe": the first column header, styled as the card's title. */
+.recipe-main .recipe-table thead th.recipe-main-title { font-size: 1rem; font-weight: 800; color: #5A3527; }
+.recipe-main .recipe-table select,
+.recipe-main .recipe-table input:not(:disabled) { background: #fff; }
+.recipe-extras-title {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #86675C;
+}
 .recipe-table-wrap { overflow-x: auto; }
 .recipe-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .recipe-table caption { text-align: left; font-weight: 700; padding-bottom: 0.3rem; }
@@ -2755,6 +2778,10 @@ h1, h2, .hub-card-title {
 .recipe-add-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .recipe-choices .recipe-add-link { margin-top: 0; margin-bottom: 0; }
 /* inline-block keeps the link's underline off the note. */
+/* "+ Add another ingredient": smaller and lighter once the base has an ingredient. */
+/* Line the link up with the table's cell padding. */
+.recipe-main .recipe-add-link { margin-left: 0.05rem; }
+.recipe-add-link.recipe-add-link-more { font-size: 0.88rem; font-weight: 600; color: #86675C; text-decoration-color: #E8C4BC; }
 .recipe-add-note { display: inline-block; margin-left: 0.25em; font-weight: 500; color: #86675C; }
 .recipe-choices { border-top: 1px solid var(--border); padding-top: 0.25rem; }
 .recipe-not-set { color: #A2301F; font-weight: 600; }

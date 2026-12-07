@@ -8,11 +8,18 @@ export async function fetchManagerMenu() {
 }
 
 // POST /api/menu { name, category, price, available }
+/**
+ * POST /api/menu. A complete recipe is saved as verified, so the drink can be
+ * sold right away.
+ * @returns {Promise<{ item: object, missing: string[] }>} The new drink, and
+ *   what its recipe still needs (empty when complete).
+ */
 export async function createMenuItem({ name, category, price, available, recipe }) {
-  return (await apiJson("/api/menu", {
+  const { item, missing = [] } = await apiJson("/api/menu", {
     method: "POST",
     body: JSON.stringify({ name, category, price, available, ...(recipe && { recipe }) }),
-  })).item;
+  });
+  return { item, missing };
 }
 
 // GET /api/menu/:id/recipe - includes the untouched legacy recipe and editable
@@ -21,12 +28,18 @@ export async function fetchMenuRecipe(id) {
   return apiJson(`/api/menu/${id}/recipe`);
 }
 
-// PUT /api/menu/:id/recipe - explicit manager edits; legacy menu_inventory rows remain unchanged.
+/**
+ * PUT /api/menu/:id/recipe - explicit manager edits; legacy menu_inventory rows
+ * remain unchanged. A complete recipe is saved as verified.
+ * @returns {Promise<{ recipe: object, missing: string[] }>} The saved recipe,
+ *   and what it still needs (empty when complete).
+ */
 export async function saveMenuRecipe(id, recipe) {
-  return (await apiJson(`/api/menu/${id}/recipe`, {
+  const { recipe: saved, missing = [] } = await apiJson(`/api/menu/${id}/recipe`, {
     method: "PUT",
     body: JSON.stringify({ recipe }),
-  })).recipe;
+  });
+  return { recipe: saved, missing };
 }
 
 export async function verifyMenuRecipe(id) {

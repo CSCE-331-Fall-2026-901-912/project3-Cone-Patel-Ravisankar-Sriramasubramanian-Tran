@@ -21,6 +21,7 @@ import employeesRouter from "./routes/employees.js";
 import refundsRouter, { ensureRefundTable } from "./routes/refunds.js";
 import { ensureCupDesignTables } from "./services/cupDesigns.js";
 import { ensureMenuImageTable, withImageVersions } from "./services/menuImages.js";
+import { ensureOrderPaymentTable } from "./services/orderPayments.js";
 
 const app = express();
 
@@ -227,6 +228,9 @@ ensureCupDesignTables().catch((error) =>
 );
 ensureMenuImageTable().catch((error) =>
   console.error("Could not create the menu photo table:", error.message)
+);
+ensureOrderPaymentTable().catch((error) =>
+  console.error("Could not create the order payment table:", error.message)
 );
 
 app.listen(PORT, () => {

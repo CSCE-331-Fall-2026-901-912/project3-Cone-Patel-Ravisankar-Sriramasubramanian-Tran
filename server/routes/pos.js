@@ -8,6 +8,7 @@ import {
   readRewardsCheckout, beginRewardsCheckout, planCheckout, finishRewardsCheckout, getDiscountsForOrders,
 } from '../services/rewards.js';
 import { attachCupDesignToOrders, getCupDesignsForOrders } from '../services/cupDesigns.js';
+import { getPaymentsForOrders, recordOrderPayment } from '../services/orderPayments.js';
 import {
   calculateLineConsumption, deductInventoryForOrders, loadRecipeForCheckout, recipeInventoryEnabled,
 } from '../services/recipeInventory.js';
@@ -111,7 +112,7 @@ function parseToppings(value) {
  * @param {Map<number, object>} [cupDesigns] order_id -> the customer's cup design.
  * @returns {object} { number, status, refund, subtotal, discount, tax, total, items, cupDesign, ... }
  */
-function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = new Map()) {
+function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = new Map(), payments = new Map()) {
   // Saved status when the table exists (columns present, null = no row yet);
   // otherwise the in-memory fallback.
   const statusInfo = row.kitchen_status !== undefined
@@ -130,12 +131,13 @@ function mapOrder(row, refunds = new Map(), discounts = new Map(), cupDesigns = 
   const total = row.total_amount == null ? subtotal - discount : Number(row.total_amount);
   const placedAt = row.sale_time ? new Date(row.sale_time).getTime() : 0;
   // Source isn't stored, but cashier orders always record the cashier's
-  // employee_id and kiosk orders never do. Kiosk orders are always paid by card;
-  // a cashier order's payment (cash or card) isn't stored.
+  // employee_id and kiosk orders never do. The payment method is saved in
+  // order_payment; older orders without a row were kiosk card orders or
+  // cashier orders whose payment wasn't recorded.
   const fromCashier = row.employee_id != null;
   return {
     number: Number(row.order_id), source: fromCashier ? 'Cashier' : 'Kiosk', employee: row.employee_name || null,
-    payment: fromCashier ? 'Unknown' : 'Card',
+    payment: payments.get(Number(row.order_id)) || (fromCashier ? 'Unknown' : 'Card'),
     // A cancelled order leaves the kitchen queue (SCRUM-41).
     status: refund?.type === 'cancellation' ? 'cancelled' : (statusInfo.status || 'new'),
     refund,
@@ -197,7 +199,12 @@ router.get('/', async (_req, res) => {
         console.error('Cup design lookup failed:', error.message);
         return new Map();
       });
-    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts, cupDesigns)), limitations: {
+    const payments = await getPaymentsForOrders(orderIds)
+      .catch((error) => {
+        console.error('Payment method lookup failed:', error.message);
+        return new Map();
+      });
+    res.json({ orders: result.rows.reverse().map((row) => mapOrder(row, refunds, discounts, cupDesigns, payments)), limitations: {
       groupedCheckouts: false, persistentKitchenStatus: persistent,
       sourceAndPaymentStored: false,
     }});
@@ -221,8 +228,9 @@ router.get('/', async (_req, res) => {
 router.post('/', requireCashierForCashierOrders, async (req, res) => {
   const { items, source, payment = 'Card', rewards } = req.body || {};
   const idempotencyKey = req.body?.idempotencyKey ?? rewards?.requestKey ?? null;
+  // Kiosk customers pay by card at the kiosk or with cash at the counter.
   if (!['Cashier', 'Kiosk'].includes(source) || !['Cash', 'Card'].includes(payment) ||
-      (source === 'Kiosk' && payment !== 'Card') || !Array.isArray(items) ||
+      !Array.isArray(items) ||
       items.length < 1 || items.length > 100) {
     return res.status(400).json({ error: 'Invalid order details' });
   }
@@ -389,8 +397,10 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       number: newOrderIds[0], orderIds: newOrderIds,
       subtotal: subtotalCents / 100, discount: discountCents / 100, tax: taxCents / 100,
       total: totalCents / 100,
-      note: 'Each cart line is saved as a separate database order; payment and source are not stored.',
+      payment,
+      note: 'Each cart line is saved as a separate database order; the source is not stored.',
     };
+    await recordOrderPayment(client, newOrderIds, payment);
     // Before finishRewardsCheckout, so a retried checkout returns the same cup.
     // Earn-only check-ins (no session) can't use the saved design.
     if (rewardsContext && rewardsContext.sessionId != null && rewards.useCupDesign === true) {

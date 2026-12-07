@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
-import { SHOP_NAME, sortCategories, SIZES, TOPPINGS } from "../data/menu.js";
+import { SHOP_NAME, byName, sortCategories, SIZES, TOPPINGS } from "../data/menu.js";
 import { placeOrder, itemPrice, orderTotals } from "../data/orders.js";
 import { money } from "../data/store.js";
 import CustomizeDialog, { itemSummary } from "../components/CustomizeDialog.jsx";
@@ -502,7 +502,8 @@ export default function CustomerKiosk() {
             active: item.availability,
             imageVersion: item.image_version ?? null, // set when a manager uploaded a photo
             imageHidden: item.image_hidden === true, // the manager removed the built-in photo
-          }));
+          }))
+          .sort(byName); // drink cards A to Z in every category
 
         setMenu(formattedMenu);
 

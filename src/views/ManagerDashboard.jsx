@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SHOP_NAME, MENU_CATEGORIES, sortCategories } from "../data/menu.js";
+import { SHOP_NAME, MENU_CATEGORIES, byName, sortCategories } from "../data/menu.js";
 import {
   fetchManagerMenu, createMenuItem, saveMenuItem, removeMenuItem, fetchRecipeDefaults,
   fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
@@ -814,6 +814,7 @@ function MenuTab() {
   const [photoInputKey, setPhotoInputKey] = useState(0); // bump to clear the file input
   const [recipeFormKey, setRecipeFormKey] = useState(0); // bump to clear the recipe table
   const [recipeOpen, setRecipeOpen] = useState(false); // the new drink's recipe table is showing
+  const [triedWithoutMain, setTriedWithoutMain] = useState(false); // Add was pressed with no main ingredient
   const [recipeDrink, setRecipeDrink] = useState(null);
   const [recipeInventory, setRecipeInventory] = useState([]);
   const [recipeInventoryError, setRecipeInventoryError] = useState("");
@@ -916,6 +917,7 @@ function MenuTab() {
     setForm({ ...EMPTY_MENU_FORM, category, recipe: standardRecipe ?? emptyRecipe() });
     setRecipeFormKey((key) => key + 1); // start the next drink's recipe table fresh
     setRecipeOpen(false);
+    setTriedWithoutMain(false);
     clearNewPhoto();
   }
 
@@ -924,7 +926,13 @@ function MenuTab() {
 
   async function add(e) {
     e.preventDefault();
-    if (!form.name.trim() || !form.category.trim() || !validPrice(form.price) || missingMain.length) return;
+    if (!form.name.trim() || !form.category.trim() || !validPrice(form.price)) return;
+    if (missingMain.length) {
+      // Say what's missing (only now, after Add) and open the recipe to fix it.
+      setTriedWithoutMain(true);
+      setRecipeOpen(true);
+      return;
+    }
     setAdding(true);
     try {
       let { item, missing } = await createMenuItem({
@@ -1022,7 +1030,7 @@ function MenuTab() {
     (d) =>
       (showing === "all" || (showing === "available") === d.available) &&
       (d.name.toLowerCase().includes(term) || d.category.toLowerCase().includes(term))
-  );
+  ).sort(byName); // A to Z, new drinks included
 
   const editValid = editForm.name.trim() && editForm.category.trim() && validPrice(editForm.price);
 
@@ -1121,9 +1129,11 @@ function MenuTab() {
           >
             {recipeOpen ? "Hide recipe" : "+ Add recipe & ingredients"}
           </button>
-          {/* Add stays off until every size has a main ingredient. */}
-          {missingMain.length > 0 && (
-            <span className="menu-missing-main" id="new-drink-missing-main">{missingMainText(missingMain)}</span>
+          {/* Shown only after Add is pressed without a main ingredient; goes away once fixed. */}
+          {triedWithoutMain && missingMain.length > 0 && (
+            <span className="menu-missing-main" id="new-drink-missing-main" role="alert">
+              {missingMainText(missingMain)}
+            </span>
           )}
           {recipeOpen && (
             <div id="new-drink-recipe" className="menu-recipe-form-body">
@@ -1148,8 +1158,8 @@ function MenuTab() {
           )}
           <button
             className="btn btn-primary"
-            disabled={adding || missingMain.length > 0}
-            aria-describedby={missingMain.length > 0 ? "new-drink-missing-main" : undefined}
+            disabled={adding}
+            aria-describedby={triedWithoutMain && missingMain.length > 0 ? "new-drink-missing-main" : undefined}
           >
             {adding ? "Adding…" : "Add"}
           </button>
@@ -1529,9 +1539,9 @@ function InventoryTab({ inventory, onSaved, onOpenMenu }) {
     return matchesSearch && matchesLowStock;
   });
 
-  // Keep low-stock items at the top of the filtered results.
+  // Low-stock items at the top, then A to Z (new items included).
   const sorted = [...filteredInventory].sort(
-    (a, b) => Number(isLowStock(b)) - Number(isLowStock(a))
+    (a, b) => Number(isLowStock(b)) - Number(isLowStock(a)) || byName(a, b)
   );
 
   function clearInventoryFilters() {

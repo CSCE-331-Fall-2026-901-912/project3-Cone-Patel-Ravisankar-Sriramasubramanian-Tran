@@ -1,4 +1,6 @@
 // Shared helpers for talking to the Express backend.
+import { byName } from "./menu.js";
+
 export const API_URL = import.meta.env?.VITE_API_URL || "http://localhost:3001";
 
 /**
@@ -32,7 +34,7 @@ export async function apiJson(path, options = {}) {
  */
 
 /**
- * GET /api/menu, available drinks only, in the shape the UI uses.
+ * GET /api/menu, available drinks only, in the shape the UI uses, A to Z by name.
  * @param {AbortSignal} [signal]
  * @returns {Promise<MenuItem[]>}
  */
@@ -48,7 +50,8 @@ export async function fetchMenu(signal) {
       active: item.availability,
       imageVersion: item.image_version ?? null,
       imageHidden: item.image_hidden === true,
-    }));
+    }))
+    .sort(byName);
 }
 
 /**

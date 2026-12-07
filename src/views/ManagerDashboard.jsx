@@ -966,7 +966,19 @@ function MenuTab() {
             : `Added ${item.name}${photoNote} as unavailable. Turn it on when it's ready to sell.`
       );
     } catch (error) {
-      show("error", error.message);
+      // The drink may have been saved even though the reply was lost (a slow
+      // or dropped connection). If it's on the menu now, treat it as added.
+      const sameName = (drink) => drink.name.trim().toLowerCase() === form.name.trim().toLowerCase();
+      const hadIt = menu.some(sameName);
+      const latest = hadIt ? null : await fetchManagerMenu().catch(() => null);
+      const added = latest?.find(sameName);
+      if (added) {
+        setMenu(latest);
+        clearAddForm(form.category);
+        show("success", `Added ${added.name}. Open its recipe to check it before selling.`);
+      } else {
+        show("error", error.message);
+      }
     } finally {
       setAdding(false);
     }

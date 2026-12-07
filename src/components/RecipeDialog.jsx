@@ -6,7 +6,13 @@ import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import RecipeIngredientsEditor from "./RecipeIngredientsEditor.jsx";
 
-export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
+/**
+ * View, edit and verify one drink's recipe.
+ * @param {object} props
+ * @param {object[] | null} [props.defaults] Standard sugar/ice/topping mappings
+ *   (see fetchRecipeDefaults), for the Default / Adjusted column.
+ */
+export default function RecipeDialog({ drink, inventory, defaults = null, onClose, onMessage }) {
   const dialogRef = useRef(null);
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -115,6 +121,7 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
                 <RecipeIngredientsEditor
                   value={draft}
                   inventory={inventory}
+                  defaults={defaults}
                   onChange={setDraft}
                   disabled={busy}
                 />
@@ -132,7 +139,7 @@ export default function RecipeDialog({ drink, inventory, onClose, onMessage }) {
               </>
             ) : (
               <>
-                <RecipeIngredientsEditor value={recipe} inventory={inventory} readOnly />
+                <RecipeIngredientsEditor value={recipe} inventory={inventory} defaults={defaults} readOnly />
                 {/* With deductions on, an unverified drink can't be sold. */}
                 {recipe.configured && !recipe.verified && (
                   <p className="muted" role="status">Not verified yet. This drink can't be sold until it is.</p>

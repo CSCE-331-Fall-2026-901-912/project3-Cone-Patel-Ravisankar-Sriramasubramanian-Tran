@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CHOICE_GROUPS, NONE, SIZE_LABELS, addCupsAndStraws, blankAmounts, componentTypeFor, emptyRecipe, filled, toRecipe,
-  toTable,
+  CHOICE_GROUPS, NONE, SIZE_LABELS, addCupsAndStraws, blankAmounts, choiceIsSet, componentTypeFor, defaultRows,
+  emptyRecipe, fillChoiceDefaults, filled, matchesDefault, toRecipe, toTable,
 } from "../data/recipeTable.js";
 
 export { emptyRecipe };
@@ -15,8 +15,12 @@ export { emptyRecipe };
  * @param {(recipe: object) => void} [props.onChange]
  * @param {boolean} [props.disabled]
  * @param {boolean} [props.readOnly]
+ * @param {object[] | null} [props.defaults] Standard sugar/ice/topping mappings:
+ *   unset choices start with them, and each choice shows Default or Adjusted.
  */
-export default function RecipeIngredientsEditor({ value, inventory, onChange = () => {}, disabled = false, readOnly = false }) {
+export default function RecipeIngredientsEditor({
+  value, inventory, onChange = () => {}, disabled = false, readOnly = false, defaults = null,
+}) {
   const [editTable, setEditTable] = useState(() => toTable(value || emptyRecipe()));
   const table = readOnly ? toTable(value || emptyRecipe()) : editTable;
 
@@ -33,15 +37,30 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
     onChange(toRecipe(next));
   }
 
-  // Every drink needs a cup and a straw for each size: fill in any that are
-  // missing once the inventory list is here (the manager can still change them).
+  // The shop's standard sugar/ice/topping amounts, as table rows.
+  const defaultTable = useMemo(
+    () => (defaults?.length ? toTable({ sizes: emptyRecipe().sizes, customizations: defaults }) : null),
+    [defaults]
+  );
+
+  // Fill in what's missing once its data is here (the manager can still change
+  // it): a cup and a straw for each size, and the default for every sugar, ice
+  // and topping choice that isn't set. Each runs once, in one update.
   const cupsAdded = useRef(false);
+  const defaultsAdded = useRef(false);
   useEffect(() => {
-    if (readOnly || cupsAdded.current || !inventory.length) return;
-    cupsAdded.current = true;
-    const next = addCupsAndStraws(editTable, inventory);
+    if (readOnly) return;
+    let next = editTable;
+    if (!cupsAdded.current && inventory.length) {
+      cupsAdded.current = true;
+      next = addCupsAndStraws(next, inventory);
+    }
+    if (!defaultsAdded.current && defaultTable) {
+      defaultsAdded.current = true;
+      next = fillChoiceDefaults(next, defaultTable);
+    }
     if (next !== editTable) change(next);
-  }, [inventory]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inventory, defaultTable]); // eslint-disable-line react-hooks/exhaustive-deps
   function setBaseRow(index, changes) {
     change({ ...table, base: table.base.map((row, i) => (i === index ? { ...row, ...changes } : row)) });
   }
@@ -143,6 +162,31 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
   }
 
   const hasIngredient = ingredientRows.length > 0;
+  /**
+   * "Default" while a choice matches the shop's standard amounts; "Adjusted"
+   * (with Reset when editing) once it's changed. Nothing for an unset choice.
+   */
+  function choiceStatus(key, rows) {
+    const standard = defaultTable.choices[key];
+    if (!choiceIsSet(rows) || !standard || !choiceIsSet(standard)) return null;
+    if (matchesDefault(rows, standard)) return <span className="recipe-status-default">Default</span>;
+    return (
+      <span className="recipe-status-adjusted">
+        Adjusted
+        {!readOnly && (
+          <button
+            type="button"
+            className="recipe-reset"
+            disabled={disabled}
+            onClick={() => change({ ...table, choices: { ...table.choices, [key]: defaultRows(defaultTable, key) } })}
+          >
+            Reset<span className="visually-hidden"> {key.split(":")[1]} to default</span>
+          </button>
+        )}
+      </span>
+    );
+  }
+
   const sizeHeaders = SIZE_LABELS.map((size) => <th key={size} scope="col" className="recipe-amount">{size}</th>);
 
   return (
@@ -230,6 +274,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
                   <thead>
                     <tr>
                       <th scope="col">Choice</th>
+                      {defaultTable && <th scope="col" className="recipe-status">Status</th>}
                       <th scope="col">Uses</th>
                       {sizeHeaders}
                       {!readOnly && <td className="recipe-spacer" aria-hidden="true" />}
@@ -238,9 +283,21 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
                   <tbody>
                     {values.flatMap((value) => {
                       const key = `${type}:${value}`;
-                      return table.choices[key].map((row, index) => (
+                      const rows = table.choices[key];
+                      return rows.map((row, index) => (
                         <tr key={`${key}:${index}`}>
-                          <th scope="row">{index === 0 ? value : ""}</th>
+                          <th scope="row">
+                            {index === 0 ? value : ""}
+                            {/* Phones: the status sits under the choice instead of in its own column. */}
+                            {defaultTable && index === 0 && (
+                              <span className="recipe-status-inline">{choiceStatus(key, rows)}</span>
+                            )}
+                          </th>
+                          {defaultTable && index === 0 && (
+                            <td className="recipe-status" rowSpan={rows.length}>
+                              {choiceStatus(key, rows)}
+                            </td>
+                          )}
                           <td>
                             {readOnly
                               ? (row.inventoryId === NONE ? "Nothing" : row.inventoryId === "" ? "Not set" : itemName(row.inventoryId))

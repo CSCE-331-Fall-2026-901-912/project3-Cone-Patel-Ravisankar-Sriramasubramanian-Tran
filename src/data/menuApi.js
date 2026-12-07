@@ -29,6 +29,15 @@ export async function fetchMenuRecipe(id) {
 }
 
 /**
+ * GET /api/menu/recipe-defaults - the shop's standard sugar, ice and topping
+ * amounts (empty when no drink has a complete, verified recipe yet).
+ * @returns {Promise<object[]>} Customization mappings, as in a saved recipe.
+ */
+export async function fetchRecipeDefaults() {
+  return (await apiJson("/api/menu/recipe-defaults")).customizations ?? [];
+}
+
+/**
  * PUT /api/menu/:id/recipe - explicit manager edits; legacy menu_inventory rows
  * remain unchanged. A complete recipe is saved as verified.
  * @returns {Promise<{ recipe: object, missing: string[] }>} The saved recipe,

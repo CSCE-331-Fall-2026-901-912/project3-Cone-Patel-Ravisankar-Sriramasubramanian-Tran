@@ -65,6 +65,50 @@ export function addCupsAndStraws(table, inventory) {
 // Drink ingredients first, then cups, then the straw.
 const ROW_ORDER = { ingredient: 0, cup: 1, straw: 2 };
 
+/** Copies a choice's rows so edits never change the defaults. */
+const copyRows = (rows) => rows.map((row) => ({ ...row, amounts: { ...row.amounts } }));
+
+/** Whether a choice row list says anything yet (an item or "Nothing"). */
+export const choiceIsSet = (rows) => rows.some((row) => row.inventoryId !== "");
+
+/**
+ * Fills every sugar, ice and topping choice that isn't set yet with the
+ * shop's default for it. Choices the manager has already set are kept.
+ * @param {{ base: object[], choices: object }} table Recipe table (see toTable).
+ * @param {{ choices: object } | null} defaultTable toTable of the default mappings.
+ * @returns {object} A new table, or the same one when nothing was filled.
+ */
+export function fillChoiceDefaults(table, defaultTable) {
+  if (!defaultTable) return table;
+  let choices = table.choices;
+  for (const [key, rows] of Object.entries(table.choices)) {
+    const defaults = defaultTable.choices[key];
+    if (!choiceIsSet(rows) && defaults && choiceIsSet(defaults)) {
+      choices = { ...choices, [key]: copyRows(defaults) };
+    }
+  }
+  return choices === table.choices ? table : { ...table, choices };
+}
+
+/**
+ * Whether a choice uses exactly the default items and amounts (row order and
+ * "1" vs "1.00" don't matter).
+ * @param {object[]} rows The choice's rows in the recipe table.
+ * @param {object[]} defaults The same choice's rows in the default table.
+ */
+export function matchesDefault(rows, defaults) {
+  const key = (list) => list
+    .filter((row) => row.inventoryId !== "")
+    .map((row) => row.inventoryId === NONE ? NONE : `${Number(row.inventoryId)}:${SIZE_LABELS
+      .map((size) => (filled(row.amounts[size]) ? Number(row.amounts[size]) : "")).join(",")}`)
+    .sort()
+    .join("|");
+  return key(rows) === key(defaults);
+}
+
+/** A fresh copy of a choice's default rows (for Reset). */
+export const defaultRows = (defaultTable, key) => copyRows(defaultTable.choices[key]);
+
 /**
  * Turns the saved recipe (one list per size, one mapping per size and choice)
  * into table rows: one row per inventory item, with an amount for each size.

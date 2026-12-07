@@ -27,7 +27,7 @@ export async function ensureRefundTable() {
 
 const fields = `
   r.refund_id, r.order_id, r.refund_type, r.amount, r.reason,
-  r.employee_id, e.employee_name, r.created_at
+  r.employee_id, e.employee_name, r.created_at::timestamptz AS created_at
 `;
 
 function toRefund(row) {

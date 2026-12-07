@@ -164,7 +164,7 @@ router.get('/', async (_req, res) => {
       text: `
         SELECT o.order_id, o.employee_id, o.menu_id, o.quantity, o.size, o.sugar_level,
                o.ice_level, o.toppings, m.item_name, m.price,
-               s.sale_time, s.total_amount, e.employee_name
+               s.sale_time::timestamptz AS sale_time, s.total_amount, e.employee_name
                ${persistent ? ', k.status AS kitchen_status, k.started_at AS kitchen_started_at, k.completed_at AS kitchen_completed_at' : ''}
         FROM (
           SELECT DISTINCT ON (order_id) order_id, sale_time, total_amount

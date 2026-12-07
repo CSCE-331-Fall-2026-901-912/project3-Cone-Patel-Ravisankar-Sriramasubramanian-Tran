@@ -3,10 +3,18 @@ import "dotenv/config";
 
 const { Pool } = pg;
 
+/** The shop's local time zone (College Station, TX). */
+export const SHOP_TIME_ZONE = "America/Chicago";
+
 /**
  * Shared PostgreSQL connection pool, configured from the DB_* environment
  * variables. Use pool.query for single statements and pool.connect() (then
  * release()) for transactions.
+ *
+ * Sessions run in the shop's time zone, so CURRENT_TIMESTAMP saved into a
+ * TIMESTAMP (no time zone) column such as sale.sale_time is the shop's local
+ * time, like the existing sales data. Read those columns back with
+ * `::timestamptz` so the app gets the exact moment.
  */
 export const pool = new Pool({
   host: process.env.DB_HOST,
@@ -18,6 +26,7 @@ export const pool = new Pool({
     ? { rejectUnauthorized: false }
     : false,
   connectionTimeoutMillis: 5000,
+  options: `-c timezone=${SHOP_TIME_ZONE}`,
 });
 
 /**

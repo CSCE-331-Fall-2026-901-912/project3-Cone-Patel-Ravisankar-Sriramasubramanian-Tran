@@ -24,7 +24,7 @@ router.get("/", async (req, res) => {
           o.sugar_level,
           o.ice_level,
           o.toppings,
-          s.sale_time
+          s.sale_time::timestamptz AS sale_time
         FROM (
           SELECT *
           FROM orders

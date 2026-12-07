@@ -2734,11 +2734,28 @@ h1, h2, .hub-card-title {
   background: none; color: var(--muted); cursor: pointer; font-size: 0.9rem;
 }
 .recipe-remove:hover { background: var(--border); color: inherit; }
-.recipe-add { align-self: flex-start; }
-.recipe-choices .recipe-add { margin: 0.4rem 0 0.5rem; }
-/* "+ Add ingredient" with its small "Main ingredients (required)" note. */
-.recipe-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.recipe-add-note { font-size: 0.85rem; color: #86675C; }
+/* "+ Add main ingredient (required)" / "+ Add cup or straw": text links that add a row.
+   Padding gives a 44px tap area without taking extra space. */
+.recipe-add-link {
+  align-self: flex-start;
+  padding: 0.7rem 0.25rem;
+  margin: -0.45rem -0.25rem;
+  border: 0;
+  background: none;
+  color: #7A4B37;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #D9968E;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.recipe-add-link:hover { text-decoration-color: currentColor; }
+.recipe-add-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.recipe-add-link:disabled { opacity: 0.55; cursor: not-allowed; }
+.recipe-choices .recipe-add-link { margin-top: 0; margin-bottom: 0; }
+/* inline-block keeps the link's underline off the note. */
+.recipe-add-note { display: inline-block; margin-left: 0.25em; font-weight: 500; color: #86675C; }
 .recipe-choices { border-top: 1px solid var(--border); padding-top: 0.25rem; }
 .recipe-not-set { color: #A2301F; font-weight: 600; }
 @media (max-width: 600px) {

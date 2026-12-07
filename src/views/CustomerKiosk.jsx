@@ -41,7 +41,7 @@ function greeting(hour = new Date().getHours()) {
  * take the preference quiz, review and place card orders, and optionally sign
  * in to rewards. All visible text goes through t() for the language picker.
  */
-export default function CustomerKiosk() {
+export default function CustomerKiosk({onResetAssistant }) {
   const [menu, setMenu] = useState([]);
   const [category, setCategory] = useState("");
   const [loading, setLoading] = useState(true);
@@ -677,6 +677,8 @@ export default function CustomerKiosk() {
 
   // Back to a fresh kiosk home screen.
   function resetKiosk() {
+    onResetAssistant?.();
+
     if (voice.enabled) voice.toggle();
     clearRewards();
     setIdleCountdown(null);
@@ -904,6 +906,8 @@ export default function CustomerKiosk() {
       const result = await placeOrder(cart, {
         source: "Kiosk", rewards, idempotencyKey: checkoutKeyRef.current,
       });
+      onResetAssistant?.();
+
       // Guest orders say "Guest". A rewards order shows the member's first name
       // (verified sign-ins only), or their masked email for an earn-only check-in
       // or an older account with no name.

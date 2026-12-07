@@ -164,17 +164,14 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
         </table>
       </div>
       {!readOnly && (
-        <div className="recipe-add-row">
-          <button
-            type="button"
-            className="btn btn-small recipe-add"
-            disabled={disabled}
-            onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
-          >
-            + Add ingredient
-          </button>
-          <span className="recipe-add-note">Main ingredients (required)</span>
-        </div>
+        <button
+          type="button"
+          className="recipe-add-link"
+          disabled={disabled}
+          onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "ingredient", amounts: blankAmounts() }] })}
+        >
+          + Add main ingredient<span className="recipe-add-note">(required)</span>
+        </button>
       )}
 
       <details className="recipe-choices">
@@ -199,7 +196,7 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
         {!readOnly && (
           <button
             type="button"
-            className="btn btn-small recipe-add"
+            className="recipe-add-link"
             disabled={disabled}
             onClick={() => change({ ...table, base: [...table.base, { inventoryId: "", componentType: "cup", amounts: blankAmounts() }] })}
           >

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  CHOICE_GROUPS, NONE, SIZE_LABELS, blankAmounts, componentTypeFor, emptyRecipe, filled, toRecipe, toTable,
+  CHOICE_GROUPS, NONE, SIZE_LABELS, addCupsAndStraws, blankAmounts, componentTypeFor, emptyRecipe, filled, toRecipe,
+  toTable,
 } from "../data/recipeTable.js";
 
 export { emptyRecipe };
@@ -31,6 +32,16 @@ export default function RecipeIngredientsEditor({ value, inventory, onChange = (
     setEditTable(next);
     onChange(toRecipe(next));
   }
+
+  // Every drink needs a cup and a straw for each size: fill in any that are
+  // missing once the inventory list is here (the manager can still change them).
+  const cupsAdded = useRef(false);
+  useEffect(() => {
+    if (readOnly || cupsAdded.current || !inventory.length) return;
+    cupsAdded.current = true;
+    const next = addCupsAndStraws(editTable, inventory);
+    if (next !== editTable) change(next);
+  }, [inventory]); // eslint-disable-line react-hooks/exhaustive-deps
   function setBaseRow(index, changes) {
     change({ ...table, base: table.base.map((row, i) => (i === index ? { ...row, ...changes } : row)) });
   }

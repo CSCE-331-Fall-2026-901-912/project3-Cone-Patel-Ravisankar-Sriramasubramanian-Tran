@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS, TOPPING_GROUPS } from "../data/menu.js";
-import { MAX_TOPPING_PORTIONS } from "../../config/customization.js";
+import { MAX_TOPPING_PORTIONS, MAX_TOTAL_TOPPINGS } from "../../config/customization.js";
 import { groupToppings, itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { drinkImageUrl } from "../data/drinkImages.js";
@@ -20,6 +20,8 @@ import { drinkImageUrl } from "../data/drinkImages.js";
  * @param {string} [props.initialSugar] Preselected sugar level (from the quiz).
  * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
  * @param {(message: string) => void} [props.onVoiceAnnounce] Kiosk voice feedback.
+ * A drink can have at most MAX_TOTAL_TOPPINGS toppings in total; at the limit the
+ * toppings that aren't chosen are blurred and can't be added.
  * @param {import("../data/orders.js").CartItem} [props.editItem] Order line being
  *   edited (Cashier): its choices are preselected and the button saves instead of adds.
  */
@@ -44,7 +46,8 @@ export default function CustomizeDialog({
   const [toppingCounts, setToppingCounts] = useState(() =>
     editItem
       ? Object.fromEntries(groupToppings(editItem.toppings).map(({ name, count }) => [name, count]))
-      : Object.fromEntries(initialToppings.map((name) => [name, 1]))
+      // The drink quiz can suggest more than the limit, so only the first few are kept.
+      : Object.fromEntries(initialToppings.slice(0, MAX_TOTAL_TOPPINGS).map((name) => [name, 1]))
   );
   // Toppings taken out when Hot was chosen, shown in a note until the ice changes.
   const [removedForHot, setRemovedForHot] = useState([]);
@@ -66,7 +69,17 @@ export default function CustomizeDialog({
   );
   const item = { drinkId: drink.id, name: drink.name, basePrice: drink.price, size, sugar, ice, toppings, quantity };
 
+  // Portions chosen across every topping. At MAX_TOTAL_TOPPINGS nothing more can be added.
+  const toppingTotal = toppings.length;
+  const atToppingLimit = toppingTotal >= MAX_TOTAL_TOPPINGS;
+
   function setToppingCount(topping, count) {
+    // Hard limit: never more than MAX_TOTAL_TOPPINGS portions in the drink.
+    const others = toppingTotal - (toppingCounts[topping.name] ?? 0);
+    if (count > MAX_TOTAL_TOPPINGS - others) {
+      onVoiceAnnounce(`${t("Topping limit reached")}: ${MAX_TOTAL_TOPPINGS}.`);
+      return;
+    }
     setToppingCounts((counts) => ({ ...counts, [topping.name]: count }));
     onVoiceAnnounce(count > 0 ? `${t(topping.name)}: ${count}.` : `${t("Removed")} ${t(topping.name)}.`);
   }
@@ -154,14 +167,14 @@ export default function CustomizeDialog({
                 return (
                   <li
                     key={topping.name}
-                    className={`topping-row${count ? " topping-row-selected" : ""}${unavailable ? " topping-row-off" : ""}`}
+                    className={`topping-row${count ? " topping-row-selected" : ""}${unavailable ? " topping-row-off" : ""}${atToppingLimit && !count && !unavailable ? " topping-row-blocked" : ""}`}
                   >
                     {/* Tapping the name adds the topping, or takes it out completely. */}
                     <button
                       type="button"
                       className="topping-row-name"
                       aria-pressed={count > 0}
-                      disabled={unavailable}
+                      disabled={unavailable || (count === 0 && atToppingLimit)}
                       onClick={() => setToppingCount(topping, count ? 0 : 1)}
                     >
                       <span className="topping-name">{name}</span>
@@ -191,7 +204,7 @@ export default function CustomizeDialog({
                           ref={(element) => { addButtons.current[topping.name] = element; }}
                           className="topping-step"
                           aria-label={`${t(count ? "Add another" : "Add")} ${name}`}
-                          disabled={count >= MAX_TOPPING_PORTIONS}
+                          disabled={count >= MAX_TOPPING_PORTIONS || atToppingLimit}
                           onClick={() => setToppingCount(topping, count + 1)}
                         >
                           +
@@ -205,7 +218,9 @@ export default function CustomizeDialog({
           </fieldset>
         ))}
         <p className="topping-note" role="status">
-          {removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
+          {t("Toppings")}: {toppingTotal}/{MAX_TOTAL_TOPPINGS}
+          {atToppingLimit && ` · ${t("Topping limit reached")}`}
+          {removedForHot.length > 0 && ` · ${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
         </p>
 
         <div className="qty-row">

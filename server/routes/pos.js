@@ -1,5 +1,5 @@
 import { TAX_RATE } from "../../config/tax.js";
-import { MAX_TOPPING_PORTIONS, RENAMED_TOPPINGS, SIZES, TOPPINGS } from "../../config/customization.js";
+import { MAX_TOPPING_PORTIONS, MAX_TOTAL_TOPPINGS, RENAMED_TOPPINGS, SIZES, TOPPINGS } from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -308,6 +308,10 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
       );
       if (!menuResult.rowCount) throw invalid('A menu item is no longer available');
       const names = toppings.map((t) => t.name);
+      // At most 5 toppings in one drink, counting every portion.
+      if (names.length > MAX_TOTAL_TOPPINGS) {
+        throw invalid(`A drink can have at most ${MAX_TOTAL_TOPPINGS} toppings`);
+      }
       // A topping is listed once per portion (two "Red Bean" entries is a double).
       const portions = new Map();
       for (const name of names) portions.set(name, (portions.get(name) || 0) + 1);

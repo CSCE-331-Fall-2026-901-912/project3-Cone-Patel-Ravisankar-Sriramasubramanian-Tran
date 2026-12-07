@@ -32,6 +32,11 @@ export const TOPPINGS = [
 // Toppings that were renamed. Older orders keep the old name; this finds its price.
 export const RENAMED_TOPPINGS = { Boba: "Tapioca Boba" };
 
+// Most toppings in one drink, counting every portion across all groups (two
+// Tapioca Boba and a Pudding is 3). The customize dialog stops at this number
+// and the server refuses an order that goes over it.
+export const MAX_TOTAL_TOPPINGS = 5;
+
 // Most portions of one topping in a drink. An order lists a topping once per
 // portion, so a double Tapioca Boba is ["Tapioca Boba", "Tapioca Boba"].
 export const MAX_TOPPING_PORTIONS = 3;

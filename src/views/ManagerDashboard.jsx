@@ -5,6 +5,7 @@ import {
   fetchInventoryDeductionSettings, setInventoryDeductionEnabled, verifyAllMenuRecipes,
 } from "../data/menuApi.js";
 import { preparePhoto, uploadMenuPhoto } from "../data/menuPhotos.js";
+import { builtInDrinkImage } from "../data/drinkImages.js";
 import MenuPhotoCell from "../components/MenuPhotoCell.jsx";
 import { getAllOrders, ORDER_KEYS, itemPrice, netTotal } from "../data/orders.js";
 import RefundDialog from "../components/RefundDialog.jsx";
@@ -993,7 +994,34 @@ function MenuTab() {
     setEditForm({ name: drink.name, category: drink.category, price: drink.price.toFixed(2) });
   }
 
+  /**
+   * Built-in photos are matched by drink name, so renaming a drink that shows
+   * one would lose it. Before the rename, save that photo as the drink's own
+   * uploaded photo (kept by its id, whatever it's called).
+   * @returns {Promise<boolean>} false if the photo couldn't be kept (nothing was changed).
+   */
+  async function keepBuiltInPhoto(drink, newName) {
+    const photo = !drink.imageVersion && !drink.imageHidden && builtInDrinkImage(drink.name);
+    if (!photo || builtInDrinkImage(newName) === photo) return true; // nothing to keep
+    setSavingId(drink.id);
+    try {
+      const response = await fetch(photo);
+      if (!response.ok) throw new Error("the built-in photo couldn't be loaded");
+      const blob = await response.blob();
+      const prepared = await preparePhoto(new File([blob], photo.split("/").pop(), { type: blob.type || "image/png" }));
+      const imageVersion = await uploadMenuPhoto(drink.id, prepared);
+      setMenu((list) => list.map((x) => (x.id === drink.id ? { ...x, imageVersion } : x)));
+      return true;
+    } catch (error) {
+      show("error", `Couldn't keep ${drink.name}'s photo (${error.message}), so the name wasn't changed. Try again.`);
+      return false;
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   async function saveEdit(drink) {
+    if (!await keepBuiltInPhoto(drink, editForm.name)) return;
     const saved = await update(
       drink,
       { name: editForm.name, category: editForm.category, price: Number(editForm.price) },

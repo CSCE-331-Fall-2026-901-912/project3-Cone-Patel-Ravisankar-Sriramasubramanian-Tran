@@ -146,9 +146,13 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 }
 .topping-row-selected { background: var(--accent); border-color: var(--primary); }
 .topping-row-off { background: var(--bg); border-style: dashed; }
-/* Toppings that can't be added because the drink already has the maximum (5): blurred and dimmed.
-   Chosen toppings stay sharp so their + / − can still be used. */
-.topping-row-blocked { opacity: 0.45; filter: blur(1.5px) grayscale(0.4); transition: opacity 0.15s, filter 0.15s; pointer-events: none; }
+/* Toppings that can't be added because the drink already has the maximum (5): greyed out
+   with solid colors (no fading), so the text stays readable (#5E5A58 on #F1EFEE is 5.9:1).
+   Chosen toppings keep their color so their + / − can still be used. */
+.topping-row-blocked { background: #F1EFEE; border-color: #C9C5C3; }
+.topping-row-blocked .topping-row-name:disabled,
+.topping-row-blocked .topping-price { color: #5E5A58; }
+.topping-row-blocked .topping-step:disabled { color: #5E5A58; background: transparent; border-color: #C9C5C3; }
 .topping-row-name {
   flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; min-width: 0;
   align-self: stretch; justify-content: center; padding: 0.4rem 0 0.4rem 0.85rem;
@@ -166,7 +170,8 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   background: var(--surface); border: 2px solid var(--primary); border-radius: 50%; cursor: pointer;
 }
 .topping-step:hover:not(:disabled) { color: var(--primary-text); background: var(--primary); }
-.topping-step:disabled { color: var(--muted); border-color: var(--border); cursor: not-allowed; }
+/* Solid --muted (4.5:1+ on white and pink), not the usual faded disabled look. */
+.topping-step:disabled { opacity: 1; color: var(--muted); border-color: var(--border); cursor: not-allowed; }
 .topping-count { min-width: 1.2em; text-align: center; font-weight: 700; }
 .qty-row { display: flex; align-items: center; gap: 0.75rem; }
 .qty-row .option-label { margin: 0 0.5rem 0 0; }

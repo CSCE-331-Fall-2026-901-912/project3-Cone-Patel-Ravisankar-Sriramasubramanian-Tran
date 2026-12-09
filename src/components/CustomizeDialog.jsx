@@ -21,7 +21,7 @@ import { drinkImageUrl } from "../data/drinkImages.js";
  * @param {string[]} [props.initialToppings] Preselected topping names (from the quiz).
  * @param {(message: string) => void} [props.onVoiceAnnounce] Kiosk voice feedback.
  * A drink can have at most MAX_TOTAL_TOPPINGS toppings in total; at the limit the
- * toppings that aren't chosen are blurred and can't be added.
+ * toppings that aren't chosen are greyed out and can't be added.
  * @param {import("../data/orders.js").CartItem} [props.editItem] Order line being
  *   edited (Cashier): its choices are preselected and the button saves instead of adds.
  */
@@ -230,11 +230,13 @@ export default function CustomizeDialog({
             </ul>
           </fieldset>
         ))}
-        <p className="topping-note" role="status">
-          {t("Toppings")}: {toppingTotal}/{MAX_TOTAL_TOPPINGS}
-          {atToppingLimit && ` · ${t("Topping limit reached")}`}
-          {removedForHot.length > 0 && ` · ${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`}
-        </p>
+        {/* Only says something when there's news: the limit was reached, or Hot took toppings out. */}
+        {offeredToppings.length > 0 && <p className="topping-note" role="status">
+          {[
+            atToppingLimit && `${t("Topping limit reached")} (${MAX_TOTAL_TOPPINGS})`,
+            removedForHot.length > 0 && `${t("Removed")} ${removedForHot.join(", ")} · ${t("Cold drinks only")}`,
+          ].filter(Boolean).join(" · ")}
+        </p>}
 
         <div className="qty-row">
           <span className="option-label">{t("Quantity")}</span>

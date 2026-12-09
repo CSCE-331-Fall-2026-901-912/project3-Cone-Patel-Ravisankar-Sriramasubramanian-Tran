@@ -192,6 +192,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
       "Remove one",
       "Add another",
       "Cold drinks only",
+      "Topping limit reached",
       "Removed",
       "Quantity",
       "Decrease quantity",

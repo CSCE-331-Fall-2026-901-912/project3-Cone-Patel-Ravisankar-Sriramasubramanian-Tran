@@ -146,6 +146,9 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 }
 .topping-row-selected { background: var(--accent); border-color: var(--primary); }
 .topping-row-off { background: var(--bg); border-style: dashed; }
+/* Toppings that can't be added because the drink already has the maximum (5): blurred and dimmed.
+   Chosen toppings stay sharp so their + / − can still be used. */
+.topping-row-blocked { opacity: 0.45; filter: blur(1.5px) grayscale(0.4); transition: opacity 0.15s, filter 0.15s; pointer-events: none; }
 .topping-row-name {
   flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; min-width: 0;
   align-self: stretch; justify-content: center; padding: 0.4rem 0 0.4rem 0.85rem;

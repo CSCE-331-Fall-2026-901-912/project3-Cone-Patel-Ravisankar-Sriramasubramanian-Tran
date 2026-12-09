@@ -1,5 +1,7 @@
 import { TAX_RATE } from "../../config/tax.js";
-import { MAX_TOPPING_PORTIONS, MAX_TOTAL_TOPPINGS, RENAMED_TOPPINGS, SIZES, TOPPINGS } from "../../config/customization.js";
+import {
+  MAX_TOPPING_PORTIONS, MAX_TOTAL_TOPPINGS, NOT_OFFERED, RENAMED_TOPPINGS, SIZES, TOPPINGS, choicesFor,
+} from "../../config/customization.js";
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireRole } from '../middleware/authorize.js';
@@ -316,6 +318,9 @@ router.post('/', requireCashierForCashierOrders, async (req, res) => {
         throw invalid('That choice isn\'t offered for this item');
       }
       const names = toppings.map((t) => t.name);
+      if (names.some((n) => TOPPING_PRICES.has(n) && !choices.toppings.includes(n))) {
+        throw invalid('That topping isn\'t offered for this item');
+      }
       // At most 5 toppings in one drink, counting every portion.
       if (names.length > MAX_TOTAL_TOPPINGS) {
         throw invalid(`A drink can have at most ${MAX_TOTAL_TOPPINGS} toppings`);

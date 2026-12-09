@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
-import { SIZES, SUGAR_LEVELS, iceLevelsForCategory, TOPPINGS, TOPPING_GROUPS } from "../data/menu.js";
+import { NOT_OFFERED, SIZES, TOPPINGS, TOPPING_GROUPS, choicesFor } from "../data/menu.js";
 import { MAX_TOPPING_PORTIONS, MAX_TOTAL_TOPPINGS } from "../../config/customization.js";
-import { groupToppings, itemPrice } from "../data/orders.js";
+import { choiceLabels, groupToppings, itemPrice } from "../data/orders.js";
 import { money } from "../data/store.js";
 import { drinkImageUrl } from "../data/drinkImages.js";
 

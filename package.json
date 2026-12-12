@@ -13,6 +13,8 @@
     "gmail:authorize": "node server/scripts/gmailAuthorize.js"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "connect-pg-simple": "^10.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",

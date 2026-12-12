@@ -3167,11 +3167,21 @@ h1, h2, .hub-card-title {
     max-height: calc(100dvh - 7rem);
   }
   .kiosk-side > * { flex-shrink: 0; }
+  /* The signed-in rewards box gives up space first (it scrolls on its own), so the
+     order list, totals, Clear Order and Review Order stay in view. */
+  .kiosk-side .rewards-panel {
+    flex: 0 1000 auto;
+    min-height: 7.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #D9B7A9 transparent;
+  }
   .kiosk-side .cart {
     /* Only as tall as its content; it shrinks (the list scrolls) when space runs out. */
     flex: 0 1 auto;
     flex-shrink: 1;
-    min-height: 16rem;
+    min-height: 0;
     overflow: hidden;
     /* Less space above "Your Order", so more of the list shows. */
     padding-top: 1.1rem;
@@ -3204,7 +3214,7 @@ h1, h2, .hub-card-title {
   .kiosk-side .cart .cart-list {
     flex: 1 1 auto;
     flex-shrink: 1;
-    min-height: 3rem;
+    min-height: 5.5rem;
     max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;

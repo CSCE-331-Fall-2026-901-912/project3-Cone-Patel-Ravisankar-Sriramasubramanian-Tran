@@ -598,6 +598,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
   const idleRef = useRef(null);
   const cartHeadingRef = useRef(null);
   const cartListRef = useRef(null);
+  const sideRef = useRef(null);
   useDialogFocus(idleRef, idleCountdown !== null);
   const tokenRef = useRef(null);
   const checkoutKeyRef = useRef(null);
@@ -772,9 +773,36 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
       }
       if (height > 0) list.style.maxHeight = `${height}px`;
     }
+    // The right column fits the screen from where it starts, not only once it
+    // sticks to the top, so Review Order shows before the page is scrolled.
+    // The bottom gap (6rem) clears the chat button.
+    let lastMax = "";
+    function fitSide() {
+      const side = sideRef.current;
+      if (!side) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const top = Math.max(side.getBoundingClientRect().top, rem);
+      const max = desktop.matches ? `${Math.round(window.innerHeight - top - 6 * rem)}px` : "";
+      if (max === lastMax) return;
+      lastMax = max;
+      side.style.maxHeight = max;
+      peekList();
+    }
+    let frame = 0;
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitSide(); });
+    };
     peekList();
+    fitSide();
+    window.addEventListener("resize", fitSide);
     window.addEventListener("resize", peekList);
-    return () => window.removeEventListener("resize", peekList);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", fitSide);
+      window.removeEventListener("resize", peekList);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, [cart, rewardsSession, language, translations]);
 
   /** Phone order bar: scroll down to the order panel and move focus to it. */
@@ -1352,7 +1380,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
         </section>
 
         {/* Right column: the rewards box, with the order panel below it. */}
-        <div className="kiosk-side">
+        <div className="kiosk-side" ref={sideRef}>
           <RewardsPanel
             status={rewardsStatus}
             account={rewardsSession?.account ?? null}

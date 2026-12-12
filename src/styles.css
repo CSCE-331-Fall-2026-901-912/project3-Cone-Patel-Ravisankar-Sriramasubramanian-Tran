@@ -2969,13 +2969,20 @@ h1, h2, .hub-card-title {
 .kiosk .kiosk-toolbar .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .kiosk .kiosk-toolbar .kiosk-search input { min-height: 48px; padding: 0.5rem 1rem 0.5rem 2.5rem; border-radius: 999px; background: #FFFDF9; }
 .kiosk .kiosk-toolbar .kiosk-search .btn { flex: none; min-height: 44px; padding: 0.4rem 1rem; }
+/* One row of pills that scrolls sideways when they don't all fit. The thin
+   scrollbar shows there's more; padding keeps focus rings from being clipped. */
 .kiosk .kiosk-toolbar .category-tabs {
-  flex: 1; min-width: 0; padding: 4px; border: 0; background: none;
-  gap: 0.5rem; flex-wrap: wrap;
+  flex: 1; min-width: 0; padding: 4px 4px 8px; border: 0; background: none;
+  gap: 0.5rem; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scroll-padding-inline: 4px;
+  scrollbar-width: thin; scrollbar-color: #B98272 transparent;
 }
+.kiosk .kiosk-toolbar .category-tabs::-webkit-scrollbar { height: 6px; }
+.kiosk .kiosk-toolbar .category-tabs::-webkit-scrollbar-thumb { background: #B98272; border-radius: 3px; }
 /* Category pills: one even height (matching the search box), a solid fill for
    the current one, and a calm hover with no jump. */
 .kiosk .kiosk-toolbar .tab {
+  flex: none; white-space: nowrap; scroll-snap-align: start;
   display: inline-flex;
   align-items: center;
   min-height: 44px;

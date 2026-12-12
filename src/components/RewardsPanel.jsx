@@ -26,41 +26,38 @@ export default function RewardsPanel({
 }) {
   if (account) {
     return (
-      <section className="rewards-panel" aria-label={t("Your rewards")}>
-        <div className="rewards-panel-head">
-          <div>
-            <h3>{t("Your rewards")}</h3>
-            <p className="muted small">{account.maskedEmail}</p>
+      <section className="rewards-panel rewards-panel-compact" aria-label={t("Your rewards")}>
+        <div className="rewards-panel-body">
+          <BobaCupProgress points={account.points} progress={account.progress} size={40} pendingPoints={pendingPoints} t={t} />
+          <div className="rewards-panel-summary">
+            <h3 className="rewards-sr-only">{t("Your rewards")}</h3>
+            <p className="rewards-points">
+              <strong>{account.points}</strong> {t("points")}
+            </p>
+            <p className="muted small rewards-email">{account.maskedEmail}</p>
           </div>
           <button type="button" className="btn btn-small" onClick={onSignOut}>
             {t("Sign out")}
           </button>
         </div>
-        <div className="rewards-panel-body">
-          <BobaCupProgress points={account.points} progress={account.progress} size={64} pendingPoints={pendingPoints} t={t} />
-          <div>
-            <p className="rewards-points">
-              <strong>{account.points}</strong> {t("points")}
-            </p>
-            {pendingPoints > 0 && (
-              <p className="rewards-pending small">+{pendingPoints} {t("points with this order")}</p>
-            )}
-            <ul className="rewards-tier-list">
-              {account.rewards.map((reward) => (
-                <li key={reward.points} className={reward.available ? "rewards-tier-ready" : "muted"}>
-                  ${reward.discount} {t("off")} · {reward.points} {t("pts")}
-                  {reward.available && <span className="rewards-sr-only"> ({t("available")})</span>}
-                  {reward.available && <span aria-hidden="true"> ✓</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        {pendingPoints > 0 && (
+          <p className="rewards-pending small">+{pendingPoints} {t("points with this order")}</p>
+        )}
+        <ul className="rewards-tier-list">
+          {account.rewards.map((reward) => (
+            <li key={reward.points} className={reward.available ? "rewards-tier-ready" : undefined}>
+              ${reward.discount} {t("off")} · {reward.points}
+              <span className="rewards-sr-only"> {t("pts")}</span>
+              {reward.available && <span className="rewards-sr-only"> ({t("available")})</span>}
+              {reward.available && <span aria-hidden="true"> ✓</span>}
+            </li>
+          ))}
+        </ul>
         {verified ? (
           <p className="muted small">{t("Choose a reward when you review your order.")}</p>
         ) : (
           <div className="rewards-verify-note small">
-            <span className="muted">{t("You're earning points on this order. Verify your email to use a reward.")}</span>
+            <span className="rewards-sr-only">{t("Verify your email to use a reward.")}</span>
             {onVerify && (
               <button type="button" className="btn btn-small" onClick={onVerify}>
                 {t("Verify to redeem")}

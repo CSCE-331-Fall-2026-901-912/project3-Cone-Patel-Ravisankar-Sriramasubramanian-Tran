@@ -173,7 +173,7 @@ export default function AssistantChat({language = "EN"}) {
           : t("Chat with Boba Buddy")}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "×" : `🧋 ${t("Chat with Boba Buddy")}`}
+        {open ? "×" : <>🧋<span className="assistant-launcher-text"> {t("Chat with Boba Buddy")}</span></>}
       </button>
     </div>
   );

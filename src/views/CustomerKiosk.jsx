@@ -754,56 +754,55 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
   const { subtotal, tax, total } = orderTotals(cart);
   const drinkCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Desktop: when the order list scrolls, end it halfway through a drink, so
-  // customers can see there are more drinks below.
+  // Desktop: only the drink list scrolls. The rewards box, "Your Order", the
+  // totals and both buttons keep their full size, so the list gets whatever
+  // height is left on screen (from where the column starts, so it also fits
+  // before the page is scrolled). When it scrolls it ends halfway through a
+  // drink, so customers can see there are more below. It always shows at least
+  // two drinks and half of the third.
   useLayoutEffect(() => {
     const desktop = window.matchMedia("(min-width: 901px)");
-    function peekList() {
+    let lastRoom = null;
+    function fitOrderList(force = true) {
+      const side = sideRef.current;
       const list = cartListRef.current;
-      if (!list) return;
+      if (!side || !list) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const top = Math.max(side.getBoundingClientRect().top, rem);
+      const room = desktop.matches ? Math.round(window.innerHeight - top - rem) : null;
+      if (!force && room === lastRoom) return;
+      lastRoom = room;
       list.style.maxHeight = "";
-      if (!desktop.matches || list.scrollHeight <= list.clientHeight + 1) return;
-      const space = list.clientHeight;
+      if (room === null) return;
+      const extra = side.getBoundingClientRect().height - room;
+      if (extra <= 0) return;
       const items = [...list.children];
+      const middleOf = (item) => item.offsetTop - list.offsetTop + item.offsetHeight / 2;
+      // Never shorter than two and a half drinks; on a short screen the page scrolls instead.
+      const minimum = items.length > 2 ? middleOf(items[2]) : list.clientHeight;
+      const space = Math.max(minimum, list.clientHeight - extra);
       let height = 0;
       for (const item of items) {
-        const middle = item.offsetTop - list.offsetTop + item.offsetHeight / 2;
+        const middle = middleOf(item);
         if (middle > space) break;
         height = middle;
       }
-      if (height > 0) list.style.maxHeight = `${height}px`;
-    }
-    // The right column fits the screen from where it starts, not only once it
-    // sticks to the top, so Review Order shows before the page is scrolled.
-    // The bottom gap (6rem) clears the chat button.
-    let lastMax = "";
-    function fitSide() {
-      const side = sideRef.current;
-      if (!side) return;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const top = Math.max(side.getBoundingClientRect().top, rem);
-      const max = desktop.matches ? `${Math.round(window.innerHeight - top - 6 * rem)}px` : "";
-      if (max === lastMax) return;
-      lastMax = max;
-      side.style.maxHeight = max;
-      peekList();
+      list.style.maxHeight = `${Math.round(height > 0 ? height : space)}px`;
     }
     let frame = 0;
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitSide(); });
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; fitOrderList(false); });
     };
-    peekList();
-    fitSide();
-    window.addEventListener("resize", fitSide);
-    window.addEventListener("resize", peekList);
+    const onResize = () => fitOrderList();
+    fitOrderList();
+    window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", fitSide);
-      window.removeEventListener("resize", peekList);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [cart, rewardsSession, language, translations]);
+  }, [cart, rewardsSession, cupDesignInfo, rewardsNotice, language, translations]);
 
   /** Phone order bar: scroll down to the order panel and move focus to it. */
   function showCart() {
@@ -1406,15 +1405,33 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
             ) : (
               <ul className="cart-list" ref={cartListRef}>
                 {cart.map((item) => (
-                  <li key={item.cartId} className="cart-item">
-                    <div>
-                      <strong>
-                        {item.quantity} × {t(item.name)}
-                      </strong>
-                      <div className="muted small">{itemSummary(item, t)}</div>
+                  <li key={item.cartId} className="cart-item kiosk-cart-item">
+                    <strong className="kiosk-cart-item-name">{t(item.name)}</strong>
+                    <span className="kiosk-cart-item-price">{money(itemPrice(item))}</span>
+                    <div className="muted small kiosk-cart-item-summary">{itemSummary(item, t)}</div>
+                    {/* Compact − / + (plain symbols, not full buttons). */}
+                    <div className="cart-qty" role="group" aria-label={`${t("Quantity of")} ${t(item.name)}`}>
+                      <button
+                        type="button"
+                        className="cart-qty-step"
+                        onClick={() => changeQuantity(item.cartId, item.quantity - 1)}
+                        disabled={item.quantity <= 1}
+                        aria-label={`${t("Decrease quantity of")} ${t(item.name)}`}
+                      >
+                        −
+                      </button>
+                      <span className="cart-qty-value">{item.quantity}</span>
+                      <button
+                        type="button"
+                        className="cart-qty-step"
+                        onClick={() => changeQuantity(item.cartId, item.quantity + 1)}
+                        disabled={item.quantity >= 100}
+                        aria-label={`${t("Increase quantity of")} ${t(item.name)}`}
+                      >
+                        +
+                      </button>
                     </div>
-                    <div className="cart-item-right">
-                      <span>{money(itemPrice(item))}</span>
+                    <div className="kiosk-cart-item-actions">
                       <span className="cart-item-links">
                         <button
                           className="btn-link"

@@ -804,6 +804,19 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
   const activeTab = tabs.includes(category) ? category : tabs[0] ?? "";
   const showingFeatured = !searchTerm && activeTab === FEATURED_TAB;
 
+  // The category row scrolls sideways: keep the current category in view
+  // (e.g. back to Featured at the start when the kiosk resets).
+  const categoryTabsRef = useRef(null);
+  useEffect(() => {
+    const row = categoryTabsRef.current;
+    const tab = row?.querySelector(".tab-active");
+    if (!row || !tab) return;
+    const left = tab.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + tab.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollTo({ left: Math.max(0, left - 4), behavior: "smooth" });
+    }
+  }, [activeTab]);
+
   // Points this order would earn (after any reward), previewed on the rewards cup.
   const pendingPoints = rewardsSession && cart.length > 0
     ? rewardsEstimate(cart, redeemPoints).pointsEarned
@@ -1259,7 +1272,7 @@ export default function CustomerKiosk({onResetAssistant, language, setLanguage})
           </div>
         </div>
 
-        <nav className="category-tabs" aria-label={t("Menu categories")}>
+        <nav className="category-tabs" aria-label={t("Menu categories")} ref={categoryTabsRef}>
           {tabs.map((c) => (
             <button
               key={c}

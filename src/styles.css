@@ -2659,7 +2659,7 @@ h1, h2, .hub-card-title {
 
 /* ---------- Boba Buddy assistant ---------- */
 .assistant-widget { position: fixed; right: 22px; bottom: 22px; z-index: 1200; font-family: "DM Sans", sans-serif; }
-.assistant-launcher { border: 0; border-radius: 999px; padding: 14px 19px; background: #98634b; color: white; box-shadow: 0 6px 22px #4b2b2030; font-weight: 700; min-height: 48px; }
+.assistant-launcher { border: 0; border-radius: 999px; padding: 8px 14px; background: #98634b; color: white; box-shadow: 0 4px 14px #4b2b2030; font-size: 0.9rem; font-weight: 700; min-height: 44px; }
 .assistant-launcher:hover { background: #7f4f3b; }
 .assistant-panel { width: min(390px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 115px)); background: #fffaf5; border: 2px solid #e9cfc3; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 42px #3f271c34; display: flex; flex-direction: column; margin-bottom: 12px; color: #58392f; }
 .assistant-header { background: #98634b; color: white; padding: 15px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -3153,36 +3153,22 @@ h1, h2, .hub-card-title {
 /* "Total (3 items)" */
 .kiosk .cart-total-count { font-size: 0.95rem; font-weight: 600; color: #86675C; }
 
-/* Desktop: the right column stays in view, separate from the menu. The order
-   panel fills the rest of its height: "Your Order" stays at the top, the drink
-   list scrolls on its own, and the totals and Review Order stay at the bottom.
-   The bottom gap clears the chat button. */
+/* Desktop: the right column stays in view, separate from the menu. Only the
+   drink list scrolls: the rewards box, "Your Order", the totals, Clear Order and
+   Review Order keep their full size, and the kiosk sizes the list (in
+   CustomerKiosk.jsx) so they all fit on screen. The bottom gap clears the chat
+   button. */
 @media (min-width: 901px) {
-  .kiosk .kiosk-body { padding-bottom: 5.5rem; }
+  /* Space under the menu (not the order column) so the chat button doesn't cover the last drinks. */
+  .kiosk .kiosk-body { padding-bottom: 1rem; }
+  .kiosk .kiosk-body > .menu-grid { padding-bottom: 4.5rem; }
   .kiosk-side {
     position: sticky;
     top: 1rem;
     align-self: start;
-    max-height: calc(100vh - 7rem);
-    max-height: calc(100dvh - 7rem);
   }
   .kiosk-side > * { flex-shrink: 0; }
-  /* The signed-in rewards box gives up space first (it scrolls on its own), so the
-     order list, totals, Clear Order and Review Order stay in view. */
-  .kiosk-side .rewards-panel {
-    flex: 0 1000 auto;
-    min-height: 7.5rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: #D9B7A9 transparent;
-  }
   .kiosk-side .cart {
-    /* Only as tall as its content; it shrinks (the list scrolls) when space runs out. */
-    flex: 0 1 auto;
-    flex-shrink: 1;
-    min-height: 0;
-    overflow: hidden;
     /* Less space above "Your Order", so more of the list shows. */
     padding-top: 1.1rem;
     gap: 0.75rem;
@@ -3212,14 +3198,59 @@ h1, h2, .hub-card-title {
   .kiosk-side .cart .cart-item:last-child { border-bottom: 0; padding-bottom: 0; }
   .kiosk-side .cart > * { flex-shrink: 0; }
   .kiosk-side .cart .cart-list {
-    flex: 1 1 auto;
-    flex-shrink: 1;
-    min-height: 5.5rem;
     max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* Clear Order and Review Order side by side, to leave more room for the list. */
+  .kiosk-side .cart-footer { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; }
+  .kiosk-side .cart-footer > :not(button),
+  .kiosk-side .cart-footer > button:only-of-type { grid-column: 1 / -1; }
+  .kiosk-side .cart-footer > .btn { width: 100%; min-height: 52px; margin: 0; }
+  .kiosk-side .cart-footer > .btn { padding-inline: 0.9rem; white-space: nowrap; }
+  .kiosk-side .cart-footer > .btn-lg { font-size: 1.1rem; }
+  /* The chat button floats bottom-left, over the menu, so it never covers the order panel. */
+  body:has(.kiosk-side) .assistant-widget { right: auto; left: 22px; }
 }
+
+/* Kiosk order items: name and price on top, the options, then a compact
+   − 1 + and Edit / Remove on one row. */
+.kiosk .kiosk-cart-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.3rem;
+}
+.kiosk .kiosk-cart-item-name { min-width: 0; }
+.kiosk .kiosk-cart-item-price { justify-self: end; align-self: start; font-weight: 600; }
+.kiosk .kiosk-cart-item-summary { grid-column: 1 / -1; margin-top: -0.2rem; }
+.kiosk .kiosk-cart-item-actions { justify-self: end; }
+.kiosk .cart-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  justify-self: start;
+}
+/* Plain symbols, not boxed buttons; each still has a 28px tap area. */
+.kiosk .cart-qty-step {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #98634B;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.kiosk .cart-qty-step:hover:not(:disabled) { background: #F3E3DA; }
+.kiosk .cart-qty-step:focus-visible { outline: 3px solid #98634B; outline-offset: 1px; }
+.kiosk .cart-qty-step:disabled { color: #B9A49B; cursor: not-allowed; }
+.kiosk .cart-qty-value { min-width: 1.4rem; text-align: center; font-weight: 700; color: #58392F; }
 .kiosk .kiosk-toolbar .kiosk-search { flex-basis: 20.5rem; }
 /* Kiosk welcome strip (no cards): the greeting, the weather tip and a line
    linking to the drink quiz, each on its own line. */
@@ -3338,7 +3369,11 @@ h1, h2, .hub-card-title {
 
   /* Kiosk: the order panel sits below the menu, so keep a bar with the total
      and Review Order at the bottom of the screen. */
-  .kiosk:has(.kiosk-order-bar) { padding-bottom: 5.5rem; }
+  /* Room to scroll the order panel's buttons clear of the order bar and chat button. */
+  .kiosk:has(.kiosk-order-bar) { padding-bottom: 9.5rem; }
+  /* Kiosk on phones and tablets: the chat button is just the 🧋 icon (it keeps its label for screen readers). */
+  body:has(.kiosk) .assistant-launcher { width: 48px; height: 48px; padding: 0; font-size: 1.4rem; }
+  body:has(.kiosk) .assistant-launcher-text { display: none; }
   .kiosk-order-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
     display: flex; align-items: center; gap: 0.75rem;
